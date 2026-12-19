@@ -15,11 +15,11 @@ using Drawing = System.Drawing;
 [assembly: System.Reflection.AssemblyTitle("Di Di")]
 [assembly: System.Reflection.AssemblyProduct("Di Di")]
 [assembly: System.Reflection.AssemblyDescription("键盘同步桌宠")]
-[assembly: System.Reflection.AssemblyVersion("0.1.1.0")]
+[assembly: System.Reflection.AssemblyVersion("0.1.2.0")]
 
 namespace DiDi {
-    // In normal mode the pet only needs input timing and pointer position.
-    // The optional keycap display uses instantaneous A-Z button state only.
+    // Only the optional keycap display identifies letters. Other keys are
+    // reduced to a single down/up signal for the animation.
     internal sealed class Activity {
         [StructLayout(LayoutKind.Sequential)]
         private struct LastInput {
@@ -49,6 +49,19 @@ namespace DiDi {
         }
         private static bool Down(int key) { return GetAsyncKeyState(key)<0; }
 
+        private static bool AnyDown(int first,int last) {
+            for(int key=first;key<=last;key++) if(Down(key)) return true;
+            return false;
+        }
+
+        // GetLastInputInfo also changes on release and wheel events. Test
+        // for a held key only on a fresh input sample, never on idle frames.
+        private static bool TypingKeyDown(bool includeLetters) {
+            return (includeLetters && AnyDown('A','Z')) || Down(0x20) || Down(8) || Down(9) ||
+                Down(13) || Down(27) || AnyDown(0x21,0x28) || AnyDown(0x2D,0x39) ||
+                AnyDown(0x60,0x7B) || AnyDown(0xBA,0xC0) || AnyDown(0xDB,0xDF) || Down(0xE2);
+        }
+
         // Check only the accessibility password flag. A slow or inaccessible
         // foreground application must not block the animation or reveal a key.
         private static bool AllowsLetter() {
@@ -63,37 +76,35 @@ namespace DiDi {
         public async void Tick(bool showLetters, Action<string> send) {
             string message=Sample();
             if(message==null) return;
-            if(!showLetters || message!=KeyMessage((char)0)) { ++revision; send(message); return; }
+            int ticket=++revision;
+            if(message!=KeyMessage((char)0)) { send(message); return; }
             int held=0;
-            for(int i=0;i<26;i++) if(Down('A'+i)) held|=1<<i;
+            if(showLetters) for(int i=0;i<26;i++) if(Down('A'+i)) held|=1<<i;
             int pressed=held & ~heldLetters, released=heldLetters & ~held;
             heldLetters=held;
+            if(held==0 && !TypingKeyDown(!showLetters)) {
+                send("{\"op\":\"release\"}");
+                return;
+            }
             if (pressed==0 && released!=0) return;
-            int ticket=++revision;
             if (pressed==0 || checkingFocus || Down(0x11) || Down(0x12) || Down(0x5B) || Down(0x5C)) {
                 send(message);return;
             }
+            int index=0;
+            while((pressed & (1<<index))==0) index++;
+            char letter=(char)('A'+index);
+            bool right="QWERTASDFGZXCVB".IndexOf(letter)<0;
+            // Start the gesture now. A late focus check may add a label to
+            // this tap, but must never replay it or interrupt mouse input.
+            send(right ? "{\"op\":\"key\",\"right\":true}" : "{\"op\":\"key\",\"right\":false}");
             IntPtr foreground=GetForegroundWindow();
             checkingFocus=true;
             int start=Environment.TickCount;
-            var permission=Task.Run((Func<bool>)AllowsLetter);
-            // Bound input latency, including inaccessible or hung controls.
-            // Emit the anonymous tap on timeout and discard the late result.
-            if(await Task.WhenAny(permission,Task.Delay(45))!=permission) {
-                if(ticket==revision) send(message);
-                await permission;
-                checkingFocus=false;
-                return;
-            }
-            bool allowed=await permission;
+            bool allowed=await Task.Run((Func<bool>)AllowsLetter);
             checkingFocus=false;
-            if(ticket!=revision) return;
-            if(allowed && Environment.TickCount-start<80 && foreground==GetForegroundWindow()) {
-                int index=0;
-                while((pressed & (1<<index))==0) index++;
-                message=KeyMessage((char)('A'+index));
-            }
-            send(message);
+            if(ticket==revision && allowed && (uint)(Environment.TickCount-start)<45 &&
+               foreground==GetForegroundWindow())
+                send("{\"op\":\"letter\",\"code\":\"Key"+letter+"\"}");
         }
 
         private string Sample() {
@@ -175,7 +186,7 @@ namespace DiDi {
             view.Focusable=false;
             view.AllowDrop=false;
             Content=view;
-            ticker.Interval=TimeSpan.FromMilliseconds(33);
+            ticker.Interval=TimeSpan.FromMilliseconds(16);
             ticker.Tick+=delegate {
                 if (!ready || pauseItem.Checked || menu.Visible) return;
                 input.Tick(lettersItem.Checked,Send);

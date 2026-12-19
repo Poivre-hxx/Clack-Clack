@@ -228,14 +228,14 @@ test('pixel check over an entire hover loop: feet do not slide, the raised paw m
   }
 });
 
-test('each live pet rests after 600 ms without pointer activity and leaves the mouse in place',()=>{
+test('each live pet rests after 80 ms without pointer activity and leaves the mouse in place',()=>{
   for(const [id,pet] of pets.entries()){
     const p=new PetPlayer(id,true);
     p.move(.5,-.5);
     const pos=p.scene().mouse;
-    p.advance(.59);
+    p.advance(.079);
     assert.equal(p.scene().actors[0].sheet,'hover_'+pet.id);
-    p.advance(.01);
+    p.advance(.001);
     assert.deepEqual(p.scene().actors,Actions.idle(id,p.t).actors);
     assert.deepEqual(p.scene().mouse,pos);
     p.advance(60);
@@ -249,19 +249,19 @@ test('each live pet rests after 600 ms without pointer activity and leaves the m
 test('movement and clicks restart the rest delay, independently of the click highlight and pause',()=>{
   const p=new PetPlayer(RABBIT,true);
   p.move(-1,1);
-  p.advance(.5);
+  p.advance(.05);
   p.move(1,-1);
-  p.advance(.5);
+  p.advance(.05);
   assert.equal(p.scene().actors[0].sheet,'hover_rabbit');
   p.move(1,-1,true);
   assert.ok(p.scene().mouse.down);
-  p.advance(.2);
+  p.advance(.055);
   assert.ok(!p.scene().mouse.down);
   p.toggle(); const paused=p.scene();
   p.advance(3);
   assert.deepEqual(p.scene(),paused);
   p.toggle();
-  p.advance(.39);
+  p.advance(.015);
   assert.equal(p.scene().actors[0].sheet,'hover_rabbit');
   p.advance(.02);
   assert.deepEqual(p.scene().actors,Actions.idle(RABBIT,p.t).actors);
@@ -274,7 +274,7 @@ test('typing interrupts the mouse pose and shows the matching letter by the acti
   for(const id of pets.keys()) for(const [code,right] of [['KeyD',false],['KeyI',true]]){
     const p=new PetPlayer(id,true);
     p.move(.7,-.4);const pos=p.scene().mouse;
-    p.advance(.1);p.tap(code);p.advance(.17);
+    p.advance(.03);p.tap(code);p.advance(.04);
     const scene=p.scene();
     assert.equal(scene.actors[0].sheet,sit(id).sheet);
     assert.deepEqual(scene.mouse,pos);
@@ -289,6 +289,77 @@ test('typing interrupts the mouse pose and shows the matching letter by the acti
     p.advance(.5);
     assert.deepEqual(p.scene().actors,Actions.idle(id,p.t).actors);
     assert.ok(!p.scene().caps?.length);
+  }
+});
+
+test('key-up restores each idle pose immediately while the letter fades independently',()=>{
+  for(const id of pets.keys()) for(const code of ['KeyD','KeyI']) {
+    const p=new PetPlayer(id,true);
+    p.tap(code);p.advance(.045);
+    assert.ok(p.scene().actors[0].tap);
+    assert.equal(p.scene().key,code);
+    p.release(code);
+    const released=p.scene();
+    assert.deepEqual(released.actors,Actions.idle(id,p.t).actors);
+    assert.equal(released.key,undefined);
+    assert.equal(released.caps[0].code,code);
+    p.advance(.06);
+    assert.deepEqual(p.scene().actors,Actions.idle(id,p.t).actors);
+    assert.equal(p.scene().caps[0].opacity,.5);
+    p.advance(.06);
+    assert.deepEqual(p.scene().caps,[]);
+  }
+});
+
+test('rapid typing has no cooldown, and releasing one key leaves the other paw active',()=>{
+  const p=new PetPlayer(0,true);
+  p.tap('KeyD');p.advance(.02);p.tap('KeyI');
+  assert.equal(p.scene().actors[0].tap,6);
+  p.release('KeyD');
+  assert.equal(p.scene().actors[0].tap,4);
+  assert.equal(p.scene().key,'KeyI');
+  p.release('KeyI');p.tap('KeyI');p.advance(.02);
+  assert.equal(p.scene().actors[0].tap,8);
+  assert.equal(p.scene().caps.filter(c=>c.right).length,1);
+  p.release('KeyI');
+  assert.deepEqual(p.scene().actors,Actions.idle(0,p.t).actors);
+});
+
+test('desktop letter permission never replays a tap, and key-up cannot interrupt pointer input',()=>{
+  const p=new PetPlayer(RABBIT,true);
+  p.tap(undefined,false);p.advance(.045);
+  assert.equal(p.scene().actors[0].tap,3);
+  assert.deepEqual(p.scene().caps,[]);
+  p.showLetter('KeyD');
+  assert.equal(p.scene().actors[0].tap,3);
+  assert.equal(p.scene().caps[0].code,'KeyD');
+  p.release();p.showLetter('KeyD');
+  assert.equal(p.strokes.length,0);
+  assert.deepEqual(p.scene().actors,Actions.idle(RABBIT,p.t).actors);
+  p.tap(undefined,true);p.release();p.showLetter('KeyI');
+  assert.ok(!p.scene().caps.some(c=>c.code==='KeyI'));
+  p.tap('KeyA');p.move(.5,.5);
+  const moving=p.scene();
+  p.release();p.showLetter('KeyA');
+  assert.deepEqual(p.scene(),moving);
+  p.advance(.08);
+  assert.deepEqual(p.scene().actors,Actions.idle(RABBIT,p.t).actors);
+});
+
+test('a missing key-up or a held key cannot leave any pet in the typing pose',()=>{
+  for(const id of pets.keys()) for(const code of [undefined,'Space','KeyD']) {
+    const p=new PetPlayer(id,true);
+    for(let n=0;n<5;n++) {p.tap(code);p.advance(.03);}
+    p.advance(.069);
+    assert.ok(p.scene().actors[0].tap);
+    p.advance(.001);
+    assert.equal(p.strokes.length,0);
+    assert.deepEqual(p.scene().actors,Actions.idle(id,p.t).actors);
+    assert.equal(p.scene().key,undefined);
+    p.advance(1);
+    p.release();
+    assert.deepEqual(p.scene().actors,Actions.idle(id,p.t).actors);
+    assert.deepEqual(p.scene().caps,[]);
   }
 });
 
@@ -336,7 +407,7 @@ test('a single tap leaves the original face, outline and free paw untouched in e
 
 test('live letter keycaps are short-lived and disappear on pause, pointer, swap or opt-out',()=>{
   const p=new PetPlayer(RABBIT,true);
-  for(const code of ['KeyD','KeyI']) {p.tap(code);p.advance(.1);}
+  for(const code of ['KeyD','KeyI']) {p.tap(code);p.advance(.06);}
   assert.equal(p.scene().key,'KeyI');
   assert.deepEqual(p.scene().caps.map(c=>c.code),['KeyD','KeyI']);
   p.tap('KeyA');p.advance(.1);assert.equal(p.scene().caps.length,2);
@@ -372,7 +443,7 @@ test('rapid taps join the moving wrist without a discontinuity or a second lift'
   p.advance(3);p.tap();p.advance(.045);assert.equal(p.scene().actors[0].tap,3);
 });
 
-test('seedance taps use the five approved low poses and land on the key highlight',()=>{
+test('seedance taps use the five approved low poses and highlight the key immediately',()=>{
   for(const id of pets.keys()) {
     assert.equal(PetAtlas[Paws.sheet(id)].length,12);
     const p=new PetPlayer(id,true);
@@ -381,11 +452,11 @@ test('seedance taps use the five approved low poses and land on the key highligh
       for(const frame of sequence) {
         const scene=p.scene();
         assert.equal(scene.actors[0].tap,frame);
-        assert.notEqual(scene.key,code);
+        assert.equal(scene.key,code);
         p.advance(.02);
       }
-      assert.equal(p.scene().key,code);
-      assert.equal(p.scene().actors[0].tap,0);
+      assert.equal(p.scene().key,undefined);
+      assert.deepEqual(p.scene().actors,Actions.idle(id,p.t).actors);
       p.advance(.5);
     }
   }
@@ -397,10 +468,10 @@ test('overlapping strokes keep a separate clock on each side and stop cleanly',(
   assert.equal(p.scene().actors[0].tap,6);
   p.advance(.04);
   assert.equal(p.scene().actors[0].tap,8);
-  assert.equal(p.scene().key,'KeyD');
-  p.advance(.06);
-  assert.equal(p.scene().actors[0].tap,0);
   assert.equal(p.scene().key,'KeyI');
+  p.advance(.06);
+  assert.deepEqual(p.scene().actors,Actions.idle(RABBIT,p.t).actors);
+  assert.equal(p.scene().key,undefined);
   p.advance(1);
   assert.deepEqual(p.scene().actors,Actions.idle(RABBIT,p.t).actors);
 });

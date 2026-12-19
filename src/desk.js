@@ -64,15 +64,15 @@
     rect(c,-3.4,-3,6.8,12,3,'#62564d'); rect(c,-2.3,-2,4.6,9,2,down?pressedPeach:peach);
     c.restore();
   }
-  function floatKey(c,{code,age,right}) {
+  function floatKey(c,{code,age,right,progress=(age-.08)/.45,opacity=1}) {
     const key=keys[code];
-    if(!key || age<.08 || age>=.53) return;
-    const u=(age-.08)/.45,side=right ? 1 : -1;
+    if(!key || !(progress>=0 && progress<1)) return;
+    const u=progress,side=right ? 1 : -1;
     // Rise outside the wrist. The label never crosses the face.
     const x=384+side*(58+32*(1-(1-u)**2)),y=318-65*u;
     const text=key.label || 'Space',w=Math.max(31,text.length*8.5+14);
     c.save();c.translate(x,y);
-    c.globalAlpha=Math.min(1,(1-u)*3.7,u*8);
+    c.globalAlpha=opacity*Math.min(1,(1-u)*3.7,u*8);
     rect(c,-w/2,-13,w,32,7,'#73695f');
     rect(c,-w/2,-15,w,31,7,'#bfb6ab');
     rect(c,1.4-w/2,-14,w-2.8,26,6,capColor);

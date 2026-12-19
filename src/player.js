@@ -1,7 +1,9 @@
 (() => {
   'use strict';
   const {RABBIT,LENGTH,pets,exchange,clamp} = Choreography;
-  const mouseIdleDelay=.6;
+  // A short gap between pointer samples is normal, even while moving.
+  const mouseIdleDelay=.08, letterLife=.24, releaseFade=.12;
+  const isLetter=code=>typeof code==='string' && /^Key[A-Z]$/.test(code);
   const durations={enter:LENGTH,leave:LENGTH,idle:8.8,typing:5.2,mouse:5.2,walk:5.2,live:0};
   const validId = id => Number.isInteger(id) && id>=0 && id<pets.length;
 
@@ -32,6 +34,7 @@
     }
     forgetInput() {
       this.strokes=[];
+      this.letters=[];
       this.nextRight=true;
       this.pointer=null;
       this.lastMouse=null;
@@ -71,6 +74,7 @@
       if(this.paused) this.clearLetters();
     }
     clearLetters() {
+      this.letters=[];
       for(const stroke of this.strokes) delete stroke.code;
     }
     seek(fraction) {
@@ -96,25 +100,38 @@
         this.t%=this.duration;
       }
       // Expire only the gesture. The desk mouse stays at its last position.
-      if (this.pointer && this.t>=this.pointer.until) this.pointer=null;
-      while(this.strokes.length && this.t-this.strokes[0].time>=.6) this.strokes.shift();
-      for (const stroke of this.strokes) if(this.t-stroke.time>=.53) delete stroke.code;
+      if (this.pointer && this.t+1e-7>=this.pointer.until) this.pointer=null;
+      // A tap ends at contact even if a platform misses its key-up. Letter
+      // feedback has its own lifetime and cannot keep the paw raised.
+      while(this.strokes.length && this.t-this.strokes[0].time>=Paws.contact-1e-7) this.strokes.shift();
+      if(this.letters.length) this.letters=this.letters.filter(s=>
+        this.t-s.time<letterLife-1e-7 && (s.released===undefined || this.t-s.released<releaseFade-1e-7));
     }
-    tap(code) {
+    tap(code,hand) {
       if (this.mode!=='live' || this.swap || this.paused) return;
-      const last=this.strokes.at(-1);
-      if (last && this.t-last.time<.055) return;
-      const letter=typeof code==='string' && /^Key[A-Z]$/.test(code);
-      const right=letter ? !'QWERTASDFGZXCVB'.includes(code[3]) : this.nextRight;
+      const right=isLetter(code) ? !'QWERTASDFGZXCVB'.includes(code[3])
+        : typeof hand==='boolean' ? hand : this.nextRight;
       const stroke={time:this.t,right};
       this.nextRight=!right;
-      for(const s of this.strokes) if(s.right===stroke.right) delete s.code;
-      if (letter) {
-        // A keycap only exists until that wrist is needed again.
-        stroke.code=code;
-      }
+      this.letters=this.letters.filter(s=>s.right!==right);
       this.strokes.push(stroke);
       this.pointer=null;
+      if(isLetter(code)) this.showLetter(code);
+    }
+    showLetter(code) {
+      const last=this.strokes.at(-1);
+      if(!last || this.paused || !isLetter(code) || last.code) return;
+      last.code=code;
+      this.letters.push({...last});
+    }
+    release(code) {
+      // The desktop sends an anonymous release. In the browser a different
+      // key may still be down, so release only the matching paw.
+      if(this.mode!=='live' || this.swap || this.paused) return;
+      const matches=s=>code===undefined || s.code===(isLetter(code)?code:undefined);
+      this.strokes=this.strokes.filter(s=>!matches(s));
+      for(const label of this.letters)
+        if(matches(label) && label.released===undefined) label.released=this.t;
     }
     move(dx=0,dy=0,down=false) {
       if (this.mode!=='live' || this.swap || this.paused) return;
@@ -122,6 +139,7 @@
       this.pointer={dx,dy,until:this.t+mouseIdleDelay,clicked:down ? this.t : this.pointer?.clicked};
       this.lastMouse=Actions.pointer(dx,dy,false);
       this.strokes=[];
+      this.letters=[];
     }
     scene() {
       if (this.swap) return {actors:exchange(this.swap.from,this.swap.to,this.swap.t)};
@@ -132,8 +150,16 @@
       if (this.mode==='live') {
         const p=this.pointer;
         if (p) return Actions.mouse(this.pet,this.t,{dx:p.dx,dy:p.dy,
-          down:p.clicked!=null && this.t-p.clicked<.18});
-        const scene=Actions.typing(this.pet,this.t,this.strokes);
+          down:p.clicked!=null && this.t-p.clicked<.05});
+        const scene=Actions.idle(this.pet,this.t);
+        if(this.strokes.length) Paws.apply(scene.actors[0],this.t,this.strokes);
+        const hit=this.strokes.at(-1);
+        if(hit?.code) scene.key=hit.code;
+        scene.caps=this.letters.map(s=>{
+          const elapsed=(s.released??this.t)-s.time;
+          const opacity=s.released===undefined?1:clamp(1-(this.t-s.released)/releaseFade);
+          return {code:s.code,right:s.right,progress:.125+.875*elapsed/letterLife,opacity};
+        });
         return {...scene,mouse:this.lastMouse};
       }
       return Actions.demo(this.pet,this.mode,this.t);

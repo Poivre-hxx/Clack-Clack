@@ -52,7 +52,7 @@
   }
   function animate(now) {
     const delta=(now-previous)/1000;
-    if (!player.paused && delta>=(native && !player.swap && !player.strokes.length ? .032 : .015)) {
+    if (!player.paused && delta>=(native && !player.swap && !player.strokes.length && !player.letters.length && !player.pointer ? .032 : .015)) {
       previous=now;
       const queued=player.pending;
       player.advance(Math.min(.12,delta));
@@ -112,6 +112,12 @@
       if ((e.key===' ' || e.key==='Enter') && e.target.closest('button,select,input')) return;
       if (e.target.closest('input,textarea,[contenteditable=true]')) return;
       player.tap(e.code);
+      paint();
+    });
+    document.addEventListener('keyup',e=>{
+      if (player.mode!=='live') return;
+      player.release(e.code);
+      paint();
     });
     function point(e) {
       if (player.mode!=='live' || !e.isPrimary) return;
@@ -148,7 +154,9 @@
         if(m.fps===50) player.advance(1/50);
         return;
       }
-      if (m.op==='key') player.tap(m.code);
+      if (m.op==='key') player.tap(m.code,m.right);
+      else if (m.op==='letter') player.showLetter(m.code);
+      else if (m.op==='release') player.release();
       else if (m.op==='move') player.move(m.x,m.y,!!m.down);
       else if (m.op==='choose') {
         if (player.mode!=='live') player.play('live');
@@ -161,19 +169,20 @@
         const a=player.scene();
         player.move(1,1);
         const b=player.scene();
-        player.advance(.61);
+        player.advance(.09);
         const rest=player.scene();
         player.tap('KeyD');
         player.advance(.045);
         const raised=player.scene().actors[0].tap;
         paint(true);
-        player.advance(.075);
+        player.release();
         const hit=player.scene();
         player.clearLetters();
         if (a.mouse.x<b.mouse.x && a.mouse.y<b.mouse.y && a.actors[0].x===b.actors[0].x &&
             b.actors[0].orbit!==undefined && rest.actors[0].sheet==='rabbit' &&
             rest.mouse.x===b.mouse.x && rest.mouse.y===b.mouse.y &&
-            raised===3 && hit.key==='KeyD' && hit.caps.length===1 && hit.actors[0].tap===0 && !player.scene().caps.length) {
+            raised===3 && hit.caps[0]?.code==='KeyD' && hit.actors[0].tap===undefined &&
+            !hit.key && !player.scene().caps.length) {
           paint(true);
           native.postMessage('tested');
         }
