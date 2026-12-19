@@ -31,5 +31,5 @@ require('../src/atlas.js');
     header.writeUInt32LE(offset,at+12);
     chunks.push(bytes);offset+=bytes.length;
   }
-  fs.writeFileSync('dist/Di-Di.ico',Buffer.concat(chunks));
+  fs.writeFileSync('dist/Di~~.ico',Buffer.concat(chunks));
 })().catch(err=>{console.error(err);process.exitCode=1;});

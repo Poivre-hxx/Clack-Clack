@@ -10,7 +10,7 @@ const {recording,chapters,fps}=require('./timeline.cjs');
 
 process.chdir(path.join(__dirname,'../..'));
 const dir='.work/tour';
-const exe='dist/Di-Di.exe';
+const exe='dist/Di~~.exe';
 const digest=data=>createHash('sha256').update(data).digest('hex');
 async function withDesktop(run){
   const proc=spawn(path.resolve(exe),['--capture-demo'],{windowsHide:true,stdio:['pipe','pipe','inherit']});

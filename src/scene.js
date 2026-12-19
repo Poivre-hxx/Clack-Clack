@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const {WIDTH,HEIGHT,RABBIT,FLOOR} = Choreography;
+  const {WIDTH,HEIGHT,RABBIT,FLOOR,LINE} = Choreography;
   const PAPER = '#e6e8df';
   // Keep the face and the ears registered during a blink. These eye mattes
   // live in the unscaled source cel's coordinates, not screen coordinates.
@@ -10,28 +10,32 @@
     [[103,174,15,15,0,'#ffffff'],[211,174,15,15,0,'#ffffff']],
     [[276,461,33,45,0,'#fce2d3'],[441,461,33,45,0,'#febeae']]
   ];
-  function blink(c,p,eyes=lids[p.id],lineWidth=2.85) {
-    const q=p.blink;
+  // Both lids converge on one arc. Preserve the coloured irises inside the
+  // opening, and redraw the two solid-eyed pets as a single shrinking shape.
+  const eyeInk=['#211c21','#3c2115','#3c1c10','#43100c'];
+  function blink(c,p,eyes=lids[p.id]) {
+    const q=p.blink,pen=LINE*PetAtlas[p.sheet][p.frame][3]/p.h;
+    const solid=p.id===RABBIT || p.id===2;
     for(const [x,y,rx,ry,angle,color] of eyes) {
-      c.save(); c.translate(x,y);c.rotate(angle);
-      c.save(); c.beginPath();c.ellipse(0,0,rx+1,ry+1,0,0,Math.PI*2);c.clip();
-      const offset = ry*(1-q);
-      c.beginPath();
-      c.rect(-rx-1,-ry-1,2*rx+2,ry+1-offset);
-      c.rect(-rx-1,offset,2*rx+2,ry+1-offset);
-      c.clip();
-      c.fillStyle=color;
-      c.fillRect(-rx-1,-ry-1,2*rx+2,2*ry+2);
-      c.restore();
-      if(q>.58) {
-        c.globalAlpha=(q-.58)/.42;
-        c.beginPath(); c.moveTo(-rx*.86,ry*.13);
-        c.quadraticCurveTo(0,-ry*.54,rx*.86,ry*.13);
-        c.lineWidth=Math.min(rx*.38,lineWidth*PetAtlas[p.sheet][p.frame][3]/p.h);
-        c.strokeStyle=p.id===RABBIT?'#4a120f':p.id===0?'#171419':'#3c1c10';
-        c.lineCap='round'; c.stroke();
+      c.save();c.translate(x,y);c.rotate(angle);
+      const w=rx*((solid ? .84 : 1)*(1-q)+.86*q);
+      const h=ry*(solid ? .9 : 1)*(1-q);
+      function opening() {
+        c.moveTo(w,ry*q*.13);
+        for(let i=1;i<48;i++) {
+          const a=i*Math.PI/24,s=Math.sin(a);
+          c.lineTo(w*Math.cos(a),h*s+ry*q*(.13-.335*s*s));
+        }
+        c.closePath();
       }
-      c.restore();
+      c.beginPath();c.ellipse(0,0,rx+1,ry+1,0,0,Math.PI*2);
+      if(!solid) opening();
+      c.fillStyle=color;c.fill('evenodd');
+      c.beginPath();opening();
+      c.lineJoin='round';c.lineWidth=pen*q;
+      c.fillStyle=c.strokeStyle=eyeInk[p.id];
+      if(solid)c.fill();
+      c.stroke();c.restore();
     }
   }
   function cel(c,bank,p) {

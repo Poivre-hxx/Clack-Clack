@@ -7,9 +7,9 @@ const {spawn}=require('node:child_process');
 const {once}=require('node:events');
 
 process.chdir(path.join(__dirname,'../..'));
-const dir='.work/tour',output='dist/Di-Di-Walkthrough.mp4';
+const dir='.work/tour',output='dist/Di~~-Walkthrough.mp4';
 const {frames,fps,chapters,exe}=JSON.parse(fs.readFileSync(dir+'/capture.json','utf8'));
-if (exe!==createHash('sha256').update(fs.readFileSync('dist/Di-Di.exe')).digest('hex'))
+if (exe!==createHash('sha256').update(fs.readFileSync('dist/Di~~.exe')).digest('hex'))
   throw Error('Re-record with the current Windows executable before encoding.');
 const width=1920,height=1080;
 const canvas=createCanvas(width,height),c=canvas.getContext('2d');
@@ -23,7 +23,7 @@ async function asset(name){
   return img;
 }
 async function icon(){
-  const data=fs.readFileSync('dist/Di-Di.ico');
+  const data=fs.readFileSync('dist/Di~~.ico');
   const entry=6+16*(data.readUInt16LE(4)-1);
   const offset=data.readUInt32LE(entry+12);
   return loadImage(data.subarray(offset,offset+data.readUInt32LE(entry+8)));
@@ -43,7 +43,7 @@ function key(x,y,angle,fill){
 }
 function labels(f,i) {
   key(80,64,-.21,'#febeaf');key(99,77,.17,'#fff');
-  text('Di Di',132,74,'bold 49px "Trebuchet MS"');
+  text('Di~~',132,74,'bold 49px "Trebuchet MS"');
   c.fillStyle='#bebbb0';c.fillRect(273,52,2,40);
   text('键盘同步桌宠',299,73,'29px "Microsoft YaHei"','#665d55');
   if(!f.end) {
@@ -79,7 +79,7 @@ async function paint(i,appIcon) {
   if(f.icon||f.end) {
     if(f.end)c.globalAlpha=Math.min(1,(i-frames.length+29)/10);
     c.drawImage(appIcon,857,370,206,206);
-    text(f.end?'Di Di 已退出':'Di-Di.exe',960,630,'bold 44px "Segoe UI","Microsoft YaHei"','#3a2b25','center');
+    text(f.end?'Di~~ 已退出':'Di~~.exe',960,630,'bold 44px "Segoe UI","Microsoft YaHei"','#3a2b25','center');
     c.globalAlpha=1;
   } else {
     // Leave the ears clear of the chapter heading even at maximum size.
@@ -98,7 +98,7 @@ async function paint(i,appIcon) {
   cursor(f,i);
 }
 function metadata(){
-  const ffmeta=[';FFMETADATA1','title=Di Di · 键盘同步桌宠','comment=桌宠程序画面与原生菜单，使用预设输入演示，未录制桌面或系统音频。'];
+  const ffmeta=[';FFMETADATA1','title=Di~~ · 键盘同步桌宠','comment=桌宠程序画面与原生菜单，使用预设输入演示，未录制桌面或系统音频。'];
   for(const [i,item] of chapters.entries()) {
     ffmeta.push('[CHAPTER]','TIMEBASE=1/'+fps,'START='+item.frame,
       'END='+(chapters[i+1]?.frame??frames.length),'title='+item.title);

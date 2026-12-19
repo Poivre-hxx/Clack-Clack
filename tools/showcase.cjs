@@ -85,7 +85,7 @@ async function exhibit(){
   render();get('poster').remove();requestAnimationFrame(tick);
 }
 const html='<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'+
-  '<meta name="viewport" content="width=device-width,initial-scale=1"><title>Di Di · 动作预览</title>'+
+  '<meta name="viewport" content="width=device-width,initial-scale=1"><title>Di~~ · 动作预览</title>'+
   '<style>body{margin:0;color:var(--foreground,CanvasText);font-family:var(--font-sans,system-ui)}'+
   'main{max-width:820px;margin:0 auto}#cast{width:100%;height:auto;border-radius:var(--radius,14px);display:block}'+
   'nav,#modes{display:flex;align-items:center;gap:5px}nav{margin:0 0 10px}'+
@@ -119,7 +119,7 @@ async function build(){
     c.fillText(pet.name,22,39);c.restore();
   }
   const result=html.replace('INITIAL_ART',page.toDataURL('image/png'));
-  fs.writeFileSync('dist/Di-Di-Motion.html',result);
-  console.log('dist/Di-Di-Motion.html',Buffer.byteLength(result),'bytes');
+  fs.writeFileSync('dist/Di~~-Motion.html',result);
+  console.log('dist/Di~~-Motion.html',Buffer.byteLength(result),'bytes');
 }
 build().catch(e=>{console.error(e);process.exitCode=1;});

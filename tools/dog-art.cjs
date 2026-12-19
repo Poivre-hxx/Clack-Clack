@@ -32,7 +32,7 @@ async function exportArt(){
     meta[dog.id]={width,height,left,top};
     const input=await image(dog).resize(width,height).png().toBuffer();
     await sharp({create:{width:864,height:1152,channels:3,background:'#09d555'}})
-      .composite([{input,left,top}]).removeAlpha().png().toFile(path.join(refs,'Di-Di-'+dog.id+'.png'));
+      .composite([{input,left,top}]).removeAlpha().png().toFile(path.join(refs,'Di~~-'+dog.id+'.png'));
     const {data,info}=await image(dog).resize({height:dog.height*4}).png().toBuffer({resolveWithObject:true});
     layers.push({input:data,top:floor-info.height,left:Math.round(step*(i+.5)-info.width/2)});
   }

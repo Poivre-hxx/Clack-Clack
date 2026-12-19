@@ -158,12 +158,12 @@ function drawStage(c,bank,actor,event) {
 
 async function movie(pics,bank,source) {
   const c=createCanvas(1280,720).getContext('2d');
-  const film=out+(source?'Di-Di-Seedance-original-720p':'Di-Di-Seedance-720p')+'.mp4';
+  const film=out+(source?'Di~~-Seedance-original-720p':'Di~~-Seedance-720p')+'.mp4';
   const split=source ? [] : ['-filter_complex',
     '[0:v]split[video][g];[g]fps=24,split[a][b];'+
     '[a]palettegen=reserve_transparent=1[pal];'+
     '[b][pal]paletteuse=dither=none:diff_mode=rectangle[gif]','-map','[video]'];
-  const gif=source?[]:['-map','[gif]','-loop','0',out+'Di-Di-Seedance-720p.gif'];
+  const gif=source?[]:['-map','[gif]','-loop','0',out+'Di~~-Seedance-720p.gif'];
   const enc=ffmpeg([...raw(1280,720,source?rate:48),...split,'-an','-c:v','libx264','-preset','medium',
     '-crf','13','-pix_fmt','yuv420p','-movflags','+faststart',film,...gif]);
   const draw=(sprite,event)=>{
@@ -204,13 +204,13 @@ async function player(pics,bank) {
   const poster=createCanvas(1280,720);
   drawStage(poster.getContext('2d'),bank,cel(pics.idle),{});
   const values={poster:await toWebP(sharp(poster.toBuffer('image/png'))),
-    raw:uri(fs.readFileSync(out+'Di-Di-Seedance-original-720p.mp4'),'video/mp4'),
+    raw:uri(fs.readFileSync(out+'Di~~-Seedance-original-720p.mp4'),'video/mp4'),
     desk:fs.readFileSync('src/desk.js','utf8'),stage:drawStage.toString(),
     track:JSON.stringify(Array.from({length:96},(_,i)=>sample(i))),
     assets:JSON.stringify(assets)};
   const html=fs.readFileSync(path.join(__dirname,'seedance-player.html'),'utf8')
     .replace(/@@(\w+)@@/g,(_,name)=>values[name]);
-  fs.writeFileSync(out+'Di-Di-Seedance-720p.html',html);
+  fs.writeFileSync(out+'Di~~-Seedance-720p.html',html);
 }
 
 async function main(input) {

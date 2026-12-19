@@ -14,7 +14,7 @@
     c.drawImage(img,0,split-1,w,h-split+1,0,split-1,w,h-split+1);
     c.translate(0,p.breath*1.8*h/p.h);
     c.drawImage(img,0,0,w,split,0,0,w,split);
-    if(p.blink) blink(c,p,eyes[p.id],p.id===Choreography.RABBIT ? 1.8 : undefined);
+    if(p.blink) blink(c,p,eyes[p.id]);
   }
   globalThis.Hover={draw};
 })();

@@ -10,7 +10,7 @@ namespace DiDi {
     // notices. No installer, second executable, or network fetch at startup.
     internal static class Bundle {
         private static readonly string[] Files = {
-            "Di-Di.html", "Microsoft.Web.WebView2.Core.dll", "Microsoft.Web.WebView2.Wpf.dll",
+            "Di~~.html", "Microsoft.Web.WebView2.Core.dll", "Microsoft.Web.WebView2.Wpf.dll",
             "WebView2Loader.dll", "LICENSE.txt", "NOTICE.txt"
         };
 
@@ -76,7 +76,7 @@ namespace DiDi {
             try {
                 return Run(args, Prepare(test));
             } catch (Exception ex) {
-                if (!test) MessageBox.Show("无法打开 Di Di。\n" + ex.Message, "Di Di");
+                if (!test) MessageBox.Show("无法打开 Di~~。\n" + ex.Message, "Di~~");
                 else Console.Error.WriteLine(ex);
                 return 7;
             }

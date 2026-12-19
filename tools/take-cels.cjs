@@ -3,6 +3,7 @@
 // themselves source assets for "npm run pack": no account or video required.
 const sharp = require('sharp');
 const {dogs,image} = require('./dog-art.cjs');
+const {ink:normalizeInk,outline,whitePaws}=require('./ink.cjs');
 
 // [first frame, exclusive end, unscaled crop left, top, right, ground, output height].
 // Pick a single motion cycle, matching the two poses *and* their velocity.
@@ -31,6 +32,16 @@ const palettes={
   westie:['3c1c10','ffffff','f7c1b2'],
   rabbit:['43100c','febeae','fce2d3','ca1c33','ffeabd','ffcb50','d95565']
 };
+// Measured before normalization, in stage pixels. Register the exterior at
+// the scale used by the player, including the differently sized walk cycles.
+function matchOutline({data,info},id,kind) {
+  const pet=Choreography.pets.find(p=>p.id===id);
+  const scale=kind==='walk'?pet.walk/info.height:kind==='hover'?pet.height/info.height:.5;
+  const source={collie:2,shepherd:3,westie:4.1};
+  const cel={...info,data};
+  if(id==='westie')whitePaws(cel,scale,kind==='tap');
+  outline(cel,scale,Buffer.from(palettes[id][0],'hex'),source[id],kind==='tap');
+}
 // Source ramps are the photographed cel colours in the compressed video.
 // Snap interiors to their swatches and retain fractional coverage at the ink.
 const targets={
@@ -79,10 +90,15 @@ async function save(name,cols,frames,quantize=true) {
     .toFile(filepath(name));
   return [name,rects];
 }
+function seatedDrawing(dog) {
+  return image(dog).resize({height:dog.height*2}).ensureAlpha().raw().toBuffer({resolveWithObject:true});
+}
 async function dogDrawings(){
   const seats=[],bridge=[];
   for(const [index,dog] of dogs.entries()){
-    seats.push(await image(dog).resize({height:dog.height*2}).ensureAlpha().raw().toBuffer({resolveWithObject:true}));
+    const seated=await seatedDrawing(dog);
+    matchOutline(seated,dog.id,'sit');
+    seats.push(seated);
     const src='art/dogs/turn/'+dog.id+'.png';
     const {width,height}=await sharp(src).metadata();
     const split=[795,812,830][index];
@@ -91,6 +107,7 @@ async function dogDrawings(){
       const crop=await sharp(src).extract({left:side?split:0,top:0,width:side?width-split:split,height}).png().toBuffer();
       const cel=await sharp(crop).trim({threshold:30}).resize({height:sizes[side]*2}).ensureAlpha().raw().toBuffer({resolveWithObject:true});
       grade(cel.data,dog.id);
+      matchOutline(cel,dog.id,'bridge');
       bridge.push(cel);
     }
   }
@@ -128,7 +145,25 @@ function cleanStride(data,width,height,id) {
     ink.copy(data,k);
   }
 }
+async function rabbitWalk(clip) {
+  const {walkCel}=require('./rabbit-walk.cjs');
+  const {meta,frameFile}=require('./take-key.cjs');
+  const {bounds}=meta('rabbit-walk');
+  const [,,left,top,right,bottom]=clip,{width,height}=dims(clip);
+  const raw={width:right-left,height:bottom-top,channels:4},frames=[];
+  for(const i of exposures(clip)) {
+    const source=await sharp(frameFile('rabbit-walk',i)).ensureAlpha().raw()
+      .toBuffer({resolveWithObject:true});
+    const crop={left,top:top+bounds[i][3]-bottom,...raw};
+    const pixels=walkCel(source,crop,bounds[i]);
+    frames.push(await sharp(pixels,{raw}).resize(width,height,{fit:'fill'})
+      .raw().toBuffer({resolveWithObject:true}));
+  }
+  await save('walk_rabbit',columns,frames);
+  console.log('walk_rabbit',frames.length,width,height);
+}
 async function bake(kind,id,clip) {
+  if(clip===walks.rabbit) return rabbitWalk(clip);
   if(clip===orbits.rabbit) return rabbitHover(clip);
   const {meta,frameFile}=require('./take-key.cjs');
   const walking=kind==='walk',key=id+(walking?'-walk':'-mouse'),bounds=meta(key).bounds;
@@ -139,7 +174,7 @@ async function bake(kind,id,clip) {
     const floor=walking?bounds[i][3]:bottom;
     const crop={left,top:y+floor-bottom,width:x1-left,height:bottom-y};
     let source=sharp(frameFile(key,i)).extract(crop);
-    if(walking && id!=='rabbit') {
+    if(walking) {
       const raw={width:crop.width,height:crop.height,channels:4};
       const pixels=await source.ensureAlpha().raw().toBuffer();
       cleanStride(pixels,raw.width,raw.height,id);
@@ -167,6 +202,9 @@ async function bake(kind,id,clip) {
     }
     frames.push(frame);
   }
+  // Finish after registration to avoid using an already inked cel as the
+  // source for the stationary part of subsequent frames.
+  for(const frame of frames)matchOutline(frame,id,kind);
   const name=kind+'_'+id;
   await save(name,columns,frames);
   console.log(name,frames.length,width,height);
@@ -204,8 +242,19 @@ async function rabbitHover(clip) {
       for(let q=0;q<3;q++) pixels[j+q]=Math.round(ink[q]+(fill[q]-ink[q])*coverage);
       pixels[j+3]=a;
     }
-    frames.push(await sharp(pixels,{raw}).resize(width,height,{fit:'fill'})
-      .raw().toBuffer({resolveWithObject:true}));
+    normalizeInk({...raw,data:pixels},'hover_rabbit',i);
+    const frame=await sharp(pixels,{raw}).resize(width,height,{fit:'fill'})
+      .raw().toBuffer({resolveWithObject:true});
+    // Lanczos can leave a few levels of ringing inside a solid patch.
+    // Only snap near-solid pixels. Keep fractional ink and alpha intact.
+    const {data}=frame;
+    for(let k=0;k<data.length;k+=4){
+      if(data[k+3]!==255)continue;
+      const fill=data[k+1]>100?skin:coat;
+      if(Math.abs(data[k]-fill[0])<=4 && Math.abs(data[k+1]-fill[1])<=4 &&
+        Math.abs(data[k+2]-fill[2])<=4)fill.copy(data,k);
+    }
+    frames.push(frame);
   }
   await save('hover_rabbit',columns,frames);
   console.log('hover_rabbit',frames.length,width,height);
@@ -215,4 +264,4 @@ async function master(which) {
     if(!which.length||which.includes(kind+'_'+id))await bake(kind,id,clip);
 }
 if(require.main===module)master(process.argv.slice(2)).catch(error=>{console.error(error);process.exitCode=1;});
-module.exports={grade,cleanStride,register,dogDrawings,walks,orbits};
+module.exports={grade,cleanStride,register,dogDrawings,seatedDrawing,matchOutline,walks,orbits};

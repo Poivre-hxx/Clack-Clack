@@ -5,7 +5,7 @@ const fps=25, names=['边牧','德牧','西高地','兔子'];
 const ease=x=>x*x*(3-2*x);
 const lerp=(a,b,f)=>a+(b-a)*ease(f);
 const recording=[], chapters=[];
-const state={title:'启动与摆放',caption:'双击 Di-Di.exe，打开桌宠',x:1272,y:1020,
+const state={title:'启动与摆放',caption:'双击 Di~~.exe，打开桌宠',x:1272,y:1020,
   px:1150,py:695,visible:true,icon:true,menu:null,click:0};
 function chapter(title) {
   state.title=title;
@@ -133,7 +133,7 @@ state.caption='选择「回到右下角」，也可以双击托盘图标';
 select(-1,4,994,682);
 state.x=1460;state.y=1020;
 take(47);
-state.caption='右键选择「退出 Di Di」，关闭桌宠';
+state.caption='右键选择「退出 Di~~」，关闭桌宠';
 select(-1,6,1490,651);
 state.end=true;state.caption='';take(28);
 module.exports={recording,chapters,fps};

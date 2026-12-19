@@ -135,7 +135,7 @@ function stills(bank) {
   g.save();g.translate(365,40);g.scale(1.3,1.3);
   draw(g,bank,{actors:exchange(0,RABBIT,4.66)});g.restore();
   g.fillStyle='#352821';
-  g.font='bold 102px Arial, sans-serif';g.fillText('Di Di',114,311);
+  g.font='bold 102px Arial, sans-serif';g.fillText('Di~~',114,311);
   g.font='bold 36px "Microsoft YaHei", sans-serif';g.fillText('键盘同步桌宠',119,383);
   fs.writeFileSync('social-preview.png',cover.toBuffer('image/png'));
 }

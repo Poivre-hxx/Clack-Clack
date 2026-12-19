@@ -4,11 +4,13 @@
 // All coordinates on this sheet are in the corresponding seated drawing.
 const sharp=require('sharp');
 const {dogs}=require('./dog-art.cjs');
-const {grade}=require('./take-cels.cjs');
+const {grade,seatedDrawing,matchOutline}=require('./take-cels.cjs');
 const setups = {
   collie:  {mid:172, height:166, radius:86, frames:[8,63,9,39,77]},
   shepherd:{mid:214, height:180, radius:119, frames:[96,26,10,36,37]},
-  westie:  {mid:162, height:145, radius:88, frames:[4,5,6,27,28]}
+  // The high left lift crosses the usual feather zone. Include the entire
+  // outline here so it doesn't fade into the stationary white foot.
+  westie:  {mid:162, height:145, radius:88, reach:{6:102}, frames:[4,5,6,27,28]}
 };
 const sheet=id=>'assets/sheets/tap_'+id+'.png';
 async function seat([left,top,width,height]){
@@ -30,8 +32,9 @@ function register(orig,src,w,h,mid,right) {
   }
   return best;
 }
-function extract(id,src,base,w,h,right) {
-  const {mid,height,radius}=setups[id],offset=register(base,src,w,h,mid,right);
+function extract(id,src,base,w,h,right,frame) {
+  const {mid,height,reach,radius:normal}=setups[id],offset=register(base,src,w,h,mid,right);
+  const radius=reach?.[frame]??normal;
   const out=Buffer.from(base.subarray((h-height)*w*4));
   for(let y=0;y<height;y++)for(let i=0;i<radius;i++){
     const x=right?mid+i:mid-i-1,dst=(y*w+x)*4;
@@ -46,16 +49,15 @@ function extract(id,src,base,w,h,right) {
 }
 async function master(){
   const {meta,frameFile}=require('./take-key.cjs');
-  const [,rects]=(await require('./take-cels.cjs').dogDrawings())[0];
-  for(const [j,{id}] of dogs.entries()){
-    const {frames,height}=setups[id],rect=rects[j],w=rect[2],h=rect[3];
-    const base=await seat(rect),parts=[];
+  for(const dog of dogs){
+    const {id}=dog,{frames,height}=setups[id],parts=[];
+    const {data:base,info:{width:w,height:h}}=await seatedDrawing(dog);
     const [left,top,x1,y1]=meta(id).bounds[0];
     for(const [index,frame] of frames.entries()){
       const src=await sharp(frameFile(id,frame)).extract({left,top,width:x1-left,height:y1-top})
         .resize(w,h,{fit:'fill'}).ensureAlpha().raw().toBuffer();
       grade(src,id);
-      parts.push(extract(id,src,base,w,h,index>=3));
+      parts.push(extract(id,src,base,w,h,index>=3,frame));
     }
     const raw={width:w,height:height*frames.length,channels:4};
     await sharp(Buffer.concat(parts),{raw}).png({compressionLevel:9}).toFile(sheet(id));
@@ -68,6 +70,12 @@ async function dogStrips(rects,saveStrips){
     const rest=(await seat(rect)).subarray((h-height)*row);
     const poses=await sharp(sheet(id)).ensureAlpha().raw().toBuffer();
     if(poses.length!==size*5)throw Error('Unexpected source size for '+id);
+    // The strip starts inside the chest. Leave its top open and match the
+    // original five single lifts once, before pairing the left and right.
+    for(let i=0;i<5;i++){
+      const data=poses.subarray(i*size,(i+1)*size);
+      matchOutline({data,info:{width:w,height}},id,'tap');
+    }
     await saveStrips(id,w,height,(l,r)=>{
       const out=Buffer.from(rest);
       for(let y=0;y<height;y++){

@@ -10,7 +10,7 @@ const hits=new Set([20,56,106,139,166,170,174,178,182,186,193,210,215,241,256,
   271,286,314,318,322,326,330,334,339,345,378,398]);
 
 async function record(read,done) {
-  const file='dist/Di-Di-Typing-720p';
+  const file='dist/Di~~-Typing-720p';
   const enc=ffmpeg([...raw(width,height,fps),'-filter_complex',
     '[0:v]split[video][g];[g]split[a][b];[a]palettegen=reserve_transparent=1[pal];'+
     '[b][pal]paletteuse=dither=none:diff_mode=rectangle[gif]',

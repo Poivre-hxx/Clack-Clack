@@ -1,4 +1,4 @@
-# Di Di 的三只狗
+# Di~~ 的三只狗
 
 [三只狗合照](lineup.png) · [四只桌宠合照](../lineup.png) · [原画生成记录](prompts.md)
 

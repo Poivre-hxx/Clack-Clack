@@ -114,6 +114,30 @@ test('mouse motion completes a clean cycle without skipping back to a stray pose
   }
 });
 
+test('every rabbit step has a single ivory eye marking and clean cheeks and feet',()=>{
+  const frames=PetAtlas.walk_rabbit;
+  assert.equal(frames.length,31);
+  const [,,w,h]=frames[0],ctx=createCanvas(w,h).getContext('2d');
+  for(const [frame,[left,top]] of frames.entries()){
+    ctx.clearRect(0,0,w,h);
+    ctx.drawImage(bank.walk_rabbit,left,top,w,h,0,0,w,h);
+    const data=ctx.getImageData(0,0,w,h).data;
+    let patch=0,cheeks=0,feet=0;
+    for(let y=125;y<h;y++)for(let x=0;x<w;x++){
+      const k=(y*w+x)*4;
+      if(data[k+3]!==255 || data[k+1]<=206 || data[k+2]<=170)continue;
+      if(y>417)feet++;
+      if(y<260){
+        if(x<124 || x>207)cheeks++;
+        else patch++;
+      }
+    }
+    assert.ok(patch>2000 && patch<2300,'shifted marking in frame '+frame);
+    assert.ok(cheeks<10,'extra ivory on the cheeks in frame '+frame);
+    assert.equal(feet,0,'ivory toe fleck in frame '+frame);
+  }
+});
+
 test('rabbit hover holds the clean plate outside the sleeve and keeps both fills flat',()=>{
   const frames=PetAtlas.hover_rabbit;
   assert.equal(frames.length,21);
@@ -136,18 +160,42 @@ test('rabbit hover holds the clean plate outside the sleeve and keeps both fills
     if(reference) assert.ok(reference.equals(data),'motion escaped the sleeve');
     reference=data;
   }
-  // Sample the unobstructed outer curve of the upright ear at 2x stage scale.
-  const widths=[];
-  for(let y=40;y<120;y++){
-    let ink=0;
-    for(let x=290;x<387;x++){
-      const k=(y*w+x)*4;
-      if(reference[k+3]>127 && reference[k]<138) ink++;
-    }
-    widths.push(ink);
+});
+
+function earWidth(ctx,p) {
+  const [,,w,h]=PetAtlas[p.sheet][p.frame];
+  // The right-hand edge of the upright ear is clear of locks and features.
+  // Each dark outline meets a different fur colour, so use its midpoint.
+  const threshold=[43,98,157,161][p.id],widths=[];
+  const data=ctx.getImageData(0,0,w,h).data;
+  function edge(y) {
+    let x=w-1;
+    while(x>=0 && data[(y*w+x)*4+3]<128)x--;
+    return x;
   }
-  const median=widths.sort((a,b)=>a-b)[40];
-  assert.ok(median>=2 && median<=4,'contour lost its fine line weight');
+  for(let y=Math.round(h*.08);y<h*.21;y++) {
+    const dx=edge(y+4)-edge(y-4);
+    if(Math.abs(dx)>4)continue;
+    let x=edge(y);
+    if(x<0)continue;
+    const start=x;
+    while(x>=0&&data[(y*w+x)*4]<threshold&&data[(y*w+x)*4+3]>=128)x--;
+    widths.push((start-x)*p.h/h/Math.hypot(1,dx/8));
+  }
+  return widths.sort((a,b)=>a-b)[widths.length>>1];
+}
+
+test('idle, typing and pointer movement share the same stage-space pen across all four pets',()=>{
+  for(const id of pets.keys()){
+    const idle=Actions.idle(id,0).actors[0],mouse=Actions.mouse(id,0,{}).actors[0];
+    const poses=[idle,{...idle,tap:3},mouse];
+    for(const p of poses){
+      const [,,w,h]=PetAtlas[p.sheet][p.frame],ctx=createCanvas(w,h).getContext('2d');
+      PetScene.cel(ctx,bank,{...p,x:w*p.pivot,y:h,w,h,breath:0});
+      const width=earWidth(ctx,p);
+      assert.ok(Math.abs(width-Choreography.LINE)<.35,p.sheet+' ear width: '+width);
+    }
+  }
 });
 
 test('rabbit hover blinks leave no dark rim and only one pale eye patch',()=>{
@@ -158,5 +206,26 @@ test('rabbit hover blinks leave no dark rim and only one pale eye patch',()=>{
     const pixels=ctx.getImageData(x-13,y+9,26,16).data;
     for(let p=0;p<pixels.length;p+=4) assert.ok(pixels[p]>240,'pupil visible below closed lid');
     assert.deepEqual([...ctx.getImageData(x,y+15,1,1).data],[...colour,255]);
+  }
+});
+
+test('partly and fully closed eyes form one curved line with no bar of pupil underneath',()=>{
+  // Nose-side eye of the two examples where a rectangular pupil used to show.
+  const id=Choreography.RABBIT;
+  for(const [p,x,y] of [[Actions.idle(id,0).actors[0],441,461],
+    [Actions.mouse(id,0,{}).actors[0],247,283]]){
+    const [,,w,h]=PetAtlas[p.sheet][p.frame];
+    const scale=4,ctx=createCanvas(Math.ceil(scale*p.w),Math.ceil(scale*p.h)).getContext('2d');
+    ctx.scale(scale,scale);
+    for(const blink of [.92,1]){
+      ctx.clearRect(0,0,p.w,p.h);
+      PetScene.cel(ctx,bank,{...p,x:p.w*p.pivot,y:p.h,breath:0,blink});
+      const column=ctx.getImageData(Math.round(x*p.w/w*scale),Math.round(y*p.h/h*scale)-30,1,60).data;
+      const dark=[];
+      for(let j=0;j<60;j++)if(column[j*4]<150)dark.push(j-30);
+      assert.ok(dark.length>0 && dark.at(-1)<2,'dark bar through '+p.sheet+' eyelid');
+      assert.equal(dark.length,dark.at(-1)-dark[0]+1,'split eyelid');
+      if(blink===1)assert.ok(Math.abs(dark.length/scale-Choreography.LINE)<.4,'eyelid pen changed');
+    }
   }
 });

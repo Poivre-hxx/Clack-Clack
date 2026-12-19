@@ -12,10 +12,10 @@ using Microsoft.Web.WebView2.Wpf;
 using Forms = System.Windows.Forms;
 using Drawing = System.Drawing;
 
-[assembly: System.Reflection.AssemblyTitle("Di Di")]
-[assembly: System.Reflection.AssemblyProduct("Di Di")]
+[assembly: System.Reflection.AssemblyTitle("Di~~")]
+[assembly: System.Reflection.AssemblyProduct("Di~~")]
 [assembly: System.Reflection.AssemblyDescription("键盘同步桌宠")]
-[assembly: System.Reflection.AssemblyVersion("0.1.3.0")]
+[assembly: System.Reflection.AssemblyVersion("0.1.4.0")]
 
 namespace DiDi {
     // Only the optional keycap display identifies letters. Other keys are
@@ -157,7 +157,7 @@ namespace DiDi {
             var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
             app.DispatcherUnhandledException += delegate(object sender, DispatcherUnhandledExceptionEventArgs e) {
                 e.Handled = true;
-                if (!test) MessageBox.Show(e.Exception.Message,"Di Di");
+                if (!test) MessageBox.Show(e.Exception.Message,"Di~~");
                 else Console.Error.WriteLine(e.Exception);
                 app.Shutdown(4);
             };
@@ -167,8 +167,8 @@ namespace DiDi {
         public PetWindow(bool smoke, string folder, bool capture) {
             test=smoke;
             capturing=capture;
-            Title="Di Di";
-            page = new Uri(Path.Combine(folder,"Di-Di.html"));
+            Title="Di~~";
+            page = new Uri(Path.Combine(folder,"Di~~.html"));
             profile=Path.Combine(test ? Path.GetTempPath() : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "DiDi",test ? "TestWebView" : "WebView");
             WindowStyle=WindowStyle.None;
@@ -220,7 +220,7 @@ namespace DiDi {
         private void Fail(string reason,int code) {
             if (closed) return;
             timeout.Stop();
-            if (!test) MessageBox.Show(reason,"Di Di");
+            if (!test) MessageBox.Show(reason,"Di~~");
             else Console.Error.WriteLine(reason);
             Application.Current.Shutdown(code);
         }
@@ -228,7 +228,7 @@ namespace DiDi {
         private async void Open(object sender,RoutedEventArgs e) {
             timeout.Start();
             try {
-                if (!File.Exists(page.LocalPath)) { Fail("请把 Di-Di.html 和桌宠程序放在同一目录。",3); return; }
+                if (!File.Exists(page.LocalPath)) { Fail("请把 Di~~.html 和桌宠程序放在同一目录。",3); return; }
                 var env=await CoreWebView2Environment.CreateAsync(null,profile,null);
                 if (closed) return;
                 await view.EnsureCoreWebView2Async(env);
@@ -330,12 +330,12 @@ namespace DiDi {
             menu.Items.Add(zoom);
             menu.Items.Add("回到右下角",null,delegate { Home(); });
             menu.Items.Add(new Forms.ToolStripSeparator());
-            menu.Items.Add("退出 Di Di",null,delegate { Close(); });
+            menu.Items.Add("退出 Di~~",null,delegate { Close(); });
             menu.Opening+=delegate { input.Reset(); };
             menu.Closed+=delegate { input.Reset(); };
             if (capturing) return;
             tray=new Forms.NotifyIcon {
-                Text="Di Di", ContextMenuStrip=menu,
+                Text="Di~~", ContextMenuStrip=menu,
                 Icon=Drawing.Icon.ExtractAssociatedIcon(Forms.Application.ExecutablePath),
                 Visible=true
             };

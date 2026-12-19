@@ -8,7 +8,7 @@ $cast = @('collie','shepherd','westie','rabbit')
 
 function Export-DiDiArchive([string]$name, [hashtable]$files) {
     $level = [System.IO.Compression.CompressionLevel]::Optimal
-    $archive = Join-Path $dist "Di-Di-$name.zip"
+    $archive = Join-Path $dist "Di~~-$name.zip"
     $source = @{}
     foreach($target in $files.Keys) {
         if ($target -match '(^/|\\|\.\.|golden|pomeranian)') { throw "Bad entry $target" }
@@ -74,7 +74,12 @@ if ($IncludeSources) {
 }
 
 $bundle = @{'README.md'='docs/animations.md'}
-foreach ($name in @('Di-Di.exe','Di-Di.html','Di-Di-Motion.html','Di-Di-GIF.zip','Di-Di-Art.zip','Di-Di-Walkthrough.mp4','Di-Di-Typing-720p.mp4')) {
+foreach ($name in @('Di~~.exe','Di~~.html','Di~~-Motion.html','Di~~-GIF.zip','Di~~-Art.zip')) {
     $bundle[$name]='dist/'+$name
+}
+foreach ($name in @('Di~~-Walkthrough.mp4','Di~~-Typing-720p.mp4')) {
+    if (Test-Path -LiteralPath (Join-Path $dist $name) -PathType Leaf) {
+        $bundle[$name]='dist/'+$name
+    }
 }
 Export-DiDiArchive 'Complete' $bundle

@@ -13,5 +13,5 @@ const html=read('index.html')
     return '<script>\n'+inline+read(file)+'\n</script>';
   });
 fs.mkdirSync('dist',{recursive:true});
-fs.writeFileSync('dist/Di-Di.html',html);
-console.log('dist/Di-Di.html',Buffer.byteLength(html),'bytes');
+fs.writeFileSync('dist/Di~~.html',html);
+console.log('dist/Di~~.html',Buffer.byteLength(html),'bytes');
