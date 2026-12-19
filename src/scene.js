@@ -1,0 +1,127 @@
+(() => {
+  'use strict';
+  const {WIDTH,HEIGHT,RABBIT,FLOOR} = Choreography;
+  const PAPER = '#e6e8df';
+  // Keep the face and the ears registered during a blink. These eye mattes
+  // live in the unscaled source cel's coordinates, not screen coordinates.
+  const lids = [
+    [[117,201,27,31,0,'#353942'],[220,201,27,31,0,'#353942']],
+    [[177,253,22,25,-.32,'#f6c582'],[262,224,21,25,-.32,'#f6c582']],
+    [[103,174,15,15,0,'#ffffff'],[211,174,15,15,0,'#ffffff']],
+    [[276,461,33,45,0,'#fce2d3'],[441,461,33,45,0,'#febeae']]
+  ];
+  function blink(c,p,eyes=lids[p.id]) {
+    const q=p.blink;
+    for(const [x,y,rx,ry,angle,color] of eyes) {
+      c.save(); c.translate(x,y);c.rotate(angle);
+      c.save(); c.beginPath();c.ellipse(0,0,rx+1,ry+1,0,0,Math.PI*2);c.clip();
+      const offset = ry*(1-q);
+      c.beginPath();
+      c.rect(-rx-1,-ry-1,2*rx+2,ry+1-offset);
+      c.rect(-rx-1,offset,2*rx+2,ry+1-offset);
+      c.clip();
+      c.fillStyle=color;
+      c.fillRect(-rx-1,-ry-1,2*rx+2,2*ry+2);
+      c.restore();
+      if(q>.58) {
+        c.globalAlpha=(q-.58)/.42;
+        c.beginPath(); c.moveTo(-rx*.86,ry*.13);
+        c.quadraticCurveTo(0,-ry*.54,rx*.86,ry*.13);
+        c.lineWidth=Math.min(rx*.38,2.85*PetAtlas[p.sheet][p.frame][3]/p.h);
+        c.strokeStyle=p.id===RABBIT?'#4a120f':p.id===0?'#171419':'#3c1c10';
+        c.lineCap='round'; c.stroke();
+      }
+      c.restore();
+    }
+  }
+  function cel(c,bank,p) {
+    const [sx,sy,w,h] = PetAtlas[p.sheet][p.frame];
+    c.save();
+    c.translate(p.x,p.y);
+    c.save();
+    if (p.flip) c.scale(-1,1);
+    c.translate(-p.pivot*p.w,-p.h);c.scale(p.w/w,p.h/h);
+    if (p.gait) Gait.rabbit(c,bank[p.sheet],p,[sx,sy,w,h]);
+    else if (p.nod) Gait.nod(c,bank[p.sheet],p,[sx,sy,w,h],blink);
+    else if (p.orbit!==undefined) Hover.draw(c,bank.hover(p.sheet,p.frame),p,blink);
+    else {
+      if (p.breath!==undefined || p.tap!==undefined) {
+        // A seated breath settles into the collar. Tail and paws stay planted.
+        const strip=bank.strip(Paws.sheet(p.id),p.tap||0);
+        const split=h-strip.height+1;
+        c.drawImage(strip,0,h-strip.height);
+        c.translate(0,(p.breath||0)*h/p.h);
+        c.drawImage(bank[p.sheet],sx,sy,w,split,0,0,w,split);
+      } else c.drawImage(bank[p.sheet],sx,sy,w,h,0,0,w,h);
+      if (p.blink) blink(c,p);
+    }
+    c.restore();
+    c.restore();
+  }
+  function shadow(c,p) {
+    const rx=p.sheet==='walk_rabbit'||p.gait?.back||(p.sheet==='manners'&&p.frame!==7) ? 58 : p.w*.4;
+    const x=p.x;
+    Desk.ellipse(c,x,FLOOR-3,rx,6,'rgba(59,48,40,.10)');
+    Desk.ellipse(c,x,FLOOR-3,rx*.79,3.6,'rgba(59,48,40,.08)');
+  }
+  function draw(c,bank,state) {
+    c.save();
+    c.imageSmoothingEnabled = true;
+    // Mipmapped filtering keeps the ink on tiny whiskers smooth on desktop.
+    c.imageSmoothingQuality = 'medium';
+    if (state.bg) {c.fillStyle=state.bg;c.fillRect(0,0,WIDTH,HEIGHT);}
+    const actors = state.actors || [Choreography.sit(state.pet ?? RABBIT)];
+    for (const p of actors) shadow(c,p);
+    const mouse=state.mouse || {};
+    // The top of the keyboard is five pixels behind the seated toes.
+    // A return to the idle drawing makes contact without extending an arm.
+    c.save();c.translate(0,-5);
+    if (bank.keyboard) c.drawImage(bank.keyboard,240,330,336,80);
+    else Desk.keyboard(c);
+    const key=Desk.keys[state.key];
+    if (key) Desk.key(c,key,true);
+    c.restore();
+    Desk.mouse(c,mouse.x,mouse.y,mouse.down);
+    for (const p of actors) cel(c,bank,p);
+    for(const cap of state.caps || []) Desk.floatKey(c,cap);
+    c.restore();
+  }
+  function cacheKeyboard(createCanvas) {
+    const canvas = createCanvas(336*3,80*3);
+    const c = canvas.getContext('2d');
+    c.scale(3,3); c.translate(-240,-330);
+    Desk.keyboard(c);
+    return canvas;
+  }
+  function prepare(images,createCanvas) {
+    const bank=Object.fromEntries(images),cache=new Map();
+    bank.keyboard=cacheKeyboard(createCanvas);
+    // Give each pose the same texture origin before downsampling. Sampling
+    // directly from unrelated atlas offsets made the resting side shimmer.
+    bank.strip=(sheet,index)=>{
+      const rect=PetAtlas[sheet][index];
+      if(!cache.has(rect)) {
+        const [x,y,w,h]=rect,strip=createCanvas(w,h);
+        strip.getContext('2d').drawImage(bank[sheet],x,y,w,h,0,0,w,h);
+        cache.set(rect,strip);
+      }
+      return cache.get(rect);
+    };
+    // The moving sleeve can be on any row of a large atlas. Register it
+    // on a reusable surface to avoid subpixel shifts from mipmap sampling.
+    let current,hover;
+    bank.hover=(sheet,index)=>{
+      const rect=PetAtlas[sheet][index];
+      if (current!==rect) {
+        const [x,y,w,h]=rect;
+        if(!hover || hover.width!==w || hover.height!==h) hover=createCanvas(w,h);
+        const g=hover.getContext('2d');
+        g.clearRect(0,0,w,h); g.drawImage(bank[sheet],x,y,w,h,0,0,w,h);
+        current=rect;
+      }
+      return hover;
+    };
+    return bank;
+  }
+  globalThis.PetScene = {PAPER,cel,shadow,draw,prepare};
+})();

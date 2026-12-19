@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Di Di · 兔子敲键试片</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:var(--foreground,#332921);font:14px var(--font-sans,system-ui,sans-serif)}
+main{max-width:1280px;margin:auto}
+nav,footer{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+nav{margin-bottom:10px}footer{margin-top:10px}
+button{font:inherit;font-size:13px;line-height:1.4;color:inherit;cursor:pointer;
+  border:1px solid var(--border,#d2cfc9);border-radius:var(--radius,7px);
+  background:var(--background,#fff);padding:6px 11px}
+button:hover{background:var(--secondary,#efefec)}
+button[aria-pressed=true]{color:var(--primary-foreground,#fff);
+  background:var(--primary,#562123);border-color:var(--primary,#562123)}
+button:focus-visible{outline:2px solid var(--ring,#bc5c4b);outline-offset:2px}
+small{font-size:12px;color:var(--muted-foreground,#696259);margin-left:auto}
+#view{position:relative;aspect-ratio:16/9;overflow:hidden;border-radius:var(--radius,10px);background:#e6e8df}
+video,canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#view.dark{background:#292b35}
+#view.grid{background-color:#eee;background-image:conic-gradient(#d4d4d4 25%,transparent 0 50%,#d4d4d4 0 75%,transparent 0);background-size:24px 24px}
+#matte{position:absolute;right:10px;bottom:10px;flex-direction:column;align-items:stretch}
+#matte button{padding:5px 8px}
+#scrub{flex:1 1 60px;min-width:50px;accent-color:var(--primary,#a51d34)}
+output{font-size:12px;font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}
+@media(max-width:520px){button{font-size:12px;padding:5px 8px}nav,footer{gap:4px}
+  small{margin-left:0}nav small{display:none}output{font-size:11px}}
+</style>
+</head>
+<body>
+<main>
+<nav aria-label="动作版本">
+  <button data-mode="edit" aria-pressed="true">四拍版</button>
+  <button data-mode="raw" aria-pressed="false">原片动作</button>
+  <button data-mode="matte" aria-pressed="false">透明底</button>
+  <button data-mode="keys" aria-pressed="false">试敲</button>
+  <small>720P · 4 秒</small>
+</nav>
+<div id="view">
+  <canvas width="1280" height="720" aria-label="红羽绒服兔子在键盘前交替轻敲"></canvas>
+  <video hidden playsinline muted preload="auto" poster="@@poster@@" src="@@raw@@"></video>
+  <footer id="matte" hidden>
+    <button data-bg="grid" aria-pressed="true">网格</button>
+    <button data-bg="light" aria-pressed="false">浅色</button>
+    <button data-bg="dark" aria-pressed="false">深色</button>
+  </footer>
+</div>
+<footer id="transport">
+  <button id="play">暂停</button><button id="slow" aria-pressed="false">0.5×</button>
+  <input id="scrub" type="range" min="0" max="3999" step="1" value="0" aria-label="动画进度">
+  <output id="time">0.00 / 4.00</output>
+</footer>
+<footer id="keys" hidden>
+  <button data-key="KeyD">D · 左爪</button><button data-key="KeyI">I · 右爪</button>
+  <small>点按钮，或在页面内按字母键</small>
+</footer>
+</main>
+<script>
+@@desk@@
+@@stage@@
+const $=selector=>document.querySelector(selector);
+const video=$('video'),canvas=$('canvas'),c=canvas.getContext('2d');
+const bank={paper:'#e6e8df'}, sprites={},track=@@track@@;
+let mode='edit',bg='grid',playing=true,speed=1,t=0,previous=0,loaded=false;
+const hands=[null,null];
+const load=async src=>{const img=new Image();img.src=src;await img.decode();return img};
+const assets=@@assets@@;
+async function setup(){
+  bank.keyboard=await load(assets.keyboard);
+  sprites.idle=await load(assets.idle);
+  for(const [key,src] of Object.entries(assets.poses)){
+    const piece=await load(src);
+    const tile=document.createElement('canvas');tile.width=720;tile.height=960;
+    const ctx=tile.getContext('2d');ctx.drawImage(sprites.idle,0,0);
+    const x=piece.width===330?230:270,y=piece.width===330?640:368;
+    ctx.clearRect(x,y,piece.width,piece.height);ctx.drawImage(piece,x,y);
+    sprites[key]=tile;
+  }
+  loaded=true;previous=performance.now();requestAnimationFrame(tick);
+}
+function updateVideo(){
+  const useVideo=mode==='raw';
+  video.hidden=!useVideo;canvas.hidden=useVideo;
+  if(!useVideo){video.pause();return}
+  video.currentTime=t/1000;video.playbackRate=speed;
+  if(playing)video.play().catch(()=>{playing=false;$('#play').textContent='播放'});
+  else video.pause();
+}
+video.loop=true;
+video.onloadedmetadata=()=>console.log('Original clip',video.videoWidth,video.videoHeight,video.duration);
+video.onerror=()=>console.error('Original clip unavailable',video.error?.message);
+function toggle(selector,button){
+  for(const b of document.querySelectorAll(selector))b.setAttribute('aria-pressed',String(b===button));
+}
+function paint(){
+  if(!loaded)return;
+  if(mode==='keys'){
+    const events=[],now=performance.now();
+    const poses=hands.map((hand,i)=>{
+      if(!hand)return 'idle';
+      const age=(now-hand.at)/1000;
+      if(age>.56){hands[i]=null;return 'idle'}
+      events.push({code:hand.code,age:age-.1,right:!!i});
+      return (i?[55,56,56,56,55]:[41,69,81,69,41])[Math.floor(age*50)]||'idle';
+    });
+    const arm=combined.getContext('2d');arm.clearRect(0,0,720,960);
+    const split=poses[0]===81?398:395;
+    arm.drawImage(sprites[poses[0]],0,0,split,960,0,0,split,960);
+    arm.drawImage(sprites[poses[1]],split,0,720-split,960,split,0,720-split,960);
+    drawStage(c,bank,combined,events);return;
+  }
+  $('#time').textContent=(t/1000).toFixed(2)+' / 4.00';$('#scrub').value=Math.round(t);
+  const event=track[Math.min(95,Math.floor(t*.024))];
+  if(mode==='matte'){
+    c.clearRect(0,0,1280,720);c.drawImage(sprites[event.pose],344,0,540,720);
+  } else if(mode==='edit') {
+    drawStage(c,bank,sprites[event.pose],{...event,age:event.age+t/1000-Math.floor(t*.024)/24});
+  }
+}
+const combined=document.createElement('canvas');combined.width=720;combined.height=960;
+function tick(now){
+  if(mode==='raw' && !video.seeking && !video.paused)t=video.currentTime*1000;
+  else if(playing && mode!=='keys' && mode!=='raw')t=(t+(now-previous)*speed)%4000;
+  previous=now;
+  if(playing || mode==='keys')paint();
+  requestAnimationFrame(tick);
+}
+function change(modeButton){
+  mode=modeButton.dataset.mode;toggle('[data-mode]',modeButton);
+  $('#transport').hidden=mode==='keys';$('#matte').hidden=mode!=='matte';$('#keys').hidden=mode!=='keys';
+  $('#view').className=mode==='matte'?bg:'';
+  if(playing)t=0;
+  hands.fill(null);updateVideo();paint();
+}
+for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>change(b);
+for(const b of document.querySelectorAll('[data-bg]'))b.onclick=()=>{
+  toggle('[data-bg]',b);$('#view').className=bg=b.dataset.bg;
+};
+$('#play').onclick=()=>{
+  playing=!playing;$('#play').textContent=playing?'暂停':'播放';updateVideo();
+};
+$('#slow').onclick=()=>{
+  speed=speed===1?.5:1;$('#slow').setAttribute('aria-pressed',String(speed===.5));video.playbackRate=speed;
+};
+$('#scrub').oninput=event=>{
+  playing=false;$('#play').textContent='播放';t=Number(event.target.value);updateVideo();paint();
+};
+function tap(code){
+  const side=Number(!'QWERTASDFGZXCVB'.includes(code.slice(3)));
+  hands[side]={at:performance.now(),code};paint();
+}
+for(const b of document.querySelectorAll('[data-key]'))b.onclick=()=>tap(b.dataset.key);
+document.addEventListener('keydown',e=>{
+  if(mode==='keys' && !e.ctrlKey && !e.altKey && !e.metaKey && !e.repeat && /^Key[A-Z]$/.test(e.code))tap(e.code);
+});
+setup().catch(e=>console.error('Animation load error',e.message));
+</script>
+</body>
+</html>

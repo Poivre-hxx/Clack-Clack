@@ -1,0 +1,179 @@
+'use strict';
+// Optional offline mastering from the downloaded takes. The packed clips are
+// themselves source assets for "npm run pack": no account or video required.
+const sharp = require('sharp');
+const {dogs,image} = require('./dog-art.cjs');
+
+// [first frame, exclusive end, unscaled crop left, top, right, ground, output height].
+// Pick a single motion cycle, matching the two poses *and* their velocity.
+// In particular, omit the extra contour drawn on the Westie's second orbit.
+const walks = {
+  collie:[31,55,152,40,934,760,384],
+  shepherd:[35,58,121,35,962,754,414],
+  westie:[20,36,178,32,914,764,336],
+  rabbit:[10,41,93,52,698,1000,472]
+};
+const orbits = {
+  collie:[41,66,186,118,686,984,444],
+  shepherd:[27,58,136,232,721,988,466],
+  westie:[17,31,169,188,709,958,380],
+  rabbit:[27,49,70,125,715,969,458]
+};
+const palettes={
+  collie:['211c21','353942','f4f6f9','f2b8b5','69b84e','b4e88b','ffffff'],
+  shepherd:['3c2115','f6c582','89725d','f7b59e','e1ab35','ffe07c','ca9364','b2c650','ffffff'],
+  westie:['3c1c10','ffffff','f7c1b2'],
+  rabbit:['43100c','febeae','fce2d3','ca1c33','ffeabd','ffcb50','d95565']
+};
+// Source ramps are the photographed cel colours in the compressed video.
+// Snap interiors to their swatches and retain fractional coverage at the ink.
+const targets={
+  collie:['221a1e','343a40','eef1f3','eab7ae','73b557','abde8a','ffffff'],
+  shepherd:['392314','eabf86','81705f','efb49a','d6a338','f6db79','c28f66','b6c14f','ffffff'],
+  westie:['391e14','f7f9f9','f1bdb0'],
+  rabbit:['421315','eaadab','f3d7ca','b21a33','f2deab','e8b748','d95565']
+};
+const tables={};
+function grade(data,id){
+  const p=tables[id]??=targets[id].map((s,i)=>[Buffer.from(s,'hex'),Buffer.from(palettes[id][i],'hex')]);
+  for(let k=0;k<data.length;k+=4){
+    if(data[k+3]<4){data.writeUInt32LE(0,k);continue;}
+    const r=data[k],g=data[k+1],b=data[k+2];
+    let best=2500,which=-1;
+    for(let i=0;i<p.length;i++){
+      const rgb=p[i][0],err=(r-rgb[0])**2+(g-rgb[1])**2+(b-rgb[2])**2;
+      if(err<best){which=i;best=err;}
+    }
+    if(which<0)continue;
+    const color=p[which][1],a=Math.min(1,(50-Math.sqrt(best))/27);
+    for(let j=0;j<3;j++)data[k+j]=Math.round(data[k+j]*(1-a)+color[j]*a);
+  }
+  return data;
+}
+const filepath=name=>'assets/frames/'+name+'.png';
+function grid(count,cols,w,h) {
+  return Array.from({length:count},(_,i)=>[i%cols*(w+6)+3,Math.floor(i/cols)*(h+6)+3,w,h]);
+}
+async function save(name,cols,frames,quantize=true) {
+  const w=Math.max(...frames.map(a=>a.info.width)),h=Math.max(...frames.map(a=>a.info.height));
+  const width=cols*(w+6),height=Math.ceil(frames.length/cols)*(h+6);
+  const rects=grid(frames.length,cols,w,h);
+  const pixels=Buffer.alloc(width*height*4);
+  for(const [index,{data,info}] of frames.entries()){
+    const [x,y]=rects[index];
+    rects[index]=[x,y,info.width,info.height];
+    for(let j=0;j<info.height;j++){
+      const start=j*info.width*4;
+      data.copy(pixels,((y+j)*width+x)*4,start,start+info.width*4);
+    }
+  }
+  await sharp(pixels,{raw:{width,height,channels:4}})
+    .png(quantize?{palette:true,colours:160,dither:0,effort:5,compressionLevel:9}:{compressionLevel:9})
+    .toFile(filepath(name));
+  return [name,rects];
+}
+async function dogDrawings(){
+  const seats=[],bridge=[];
+  for(const [index,dog] of dogs.entries()){
+    seats.push(await image(dog).resize({height:dog.height*2}).ensureAlpha().raw().toBuffer({resolveWithObject:true}));
+    const src='art/dogs/turn/'+dog.id+'.png';
+    const {width,height}=await sharp(src).metadata();
+    const split=[795,812,830][index];
+    const sizes=[[264,244],[277,256],[221,207]][index];
+    for(let side=0;side<2;side++){
+      const crop=await sharp(src).extract({left:side?split:0,top:0,width:side?width-split:split,height}).png().toBuffer();
+      const cel=await sharp(crop).trim({threshold:30}).resize({height:sizes[side]*2}).ensureAlpha().raw().toBuffer({resolveWithObject:true});
+      grade(cel.data,dog.id);
+      bridge.push(cel);
+    }
+  }
+  return [await save('sit',3,seats,false),await save('bridge',2,bridge)];
+}
+const columns=6;
+function dims([start,end,x,y,r,b,h]){
+  return {count:end-start,width:Math.round((r-x)*h/(b-y)),height:h};
+}
+async function register() {
+  const entries=[];
+  for(const [kind,clips] of Object.entries({walk:walks,hover:orbits})){
+    for(const [id,clip] of Object.entries(clips)){
+      const name=kind+'_'+id;
+      const {width,height,count}=dims(clip);
+      const info=await sharp(filepath(name)).metadata();
+      if(info.width!==(width+6)*columns||info.height!==(height+6)*Math.ceil(count/columns))
+        throw Error('Mismatched studio atlas: '+name);
+      entries.push([name,grid(count,columns,width,height)]);
+    }
+  }
+  return entries;
+}
+// Below the belly there are no green foreground colours. Some video frames
+// contain a faint, desaturated trail behind a rapidly moving back leg.
+// Isolate it before downsampling, without touching the eyes or the leaf.
+function cleanStride(data,width,height,id) {
+  const ink=Buffer.from(palettes[id][0],'hex');
+  for(let k=4*width*Math.floor(height*.62);k<data.length;k+=4){
+    if(!data[k+3]) continue;
+    const g=data[k+1],excess=g-Math.max(data[k],data[k+2]);
+    if(excess<5)continue;
+    if(g>=100 && excess>=8){data.writeUInt32LE(0,k);continue;}
+    ink.copy(data,k);
+  }
+}
+// Below the collar, the pale mark belongs only around the right eye.
+function pawColour(data,width,height) {
+  const pink=Buffer.from(palettes.rabbit[1],'hex');
+  for(let k=4*width*Math.ceil(.69*height);k<data.length;k+=4) {
+    const r=data[k],g=data[k+1],b=data[k+2];
+    if(r>=220 && g>=141 && b>=128 && Math.abs(g-b)<32) pink.copy(data,k);
+  }
+}
+async function bake(kind,id,clip) {
+  const {meta,frameFile}=require('./take-key.cjs');
+  const walking=kind==='walk',key=id+(walking?'-walk':'-mouse'),bounds=meta(key).bounds;
+  const [start,end,left,y,x1,bottom]=clip,{width,height}=dims(clip);
+  const frames=[];
+  for(let i=start;i<end;i++){
+    // Pin the supporting toe to the stage but allow the shoulders to bob.
+    const floor=walking?bounds[i][3]:bottom;
+    const crop={left,top:y+floor-bottom,width:x1-left,height:bottom-y};
+    let source=sharp(frameFile(key,i)).extract(crop);
+    if(walking && id!=='rabbit') {
+      const raw={width:crop.width,height:crop.height,channels:4};
+      const pixels=await source.ensureAlpha().raw().toBuffer();
+      cleanStride(pixels,raw.width,raw.height,id);
+      source=sharp(pixels,{raw});
+    }
+    const frame=await source.resize(width,height,{fit:'fill'}).ensureAlpha().raw().toBuffer({resolveWithObject:true});
+    grade(frame.data,id);
+    if(!walking && id==='rabbit') pawColour(frame.data,width,height);
+    if(!walking && frames.length){
+      // Only the area swept by the moving foreleg comes from this exposure.
+      // The reference plate supplies the face, rump and feet on every frame.
+      const still=frames[0].data;
+      const [x0,y0,x2,stop]={
+        collie:[.25,.60,.78,.895],shepherd:[.28,.60,.765,.91],
+        westie:[.21,.60,.756,.885],rabbit:[.11,.64,.536,.89]
+      }[id];
+      for(let j=0;j<height;j++){
+        const row=4*j*width,endRow=row+4*width;
+        if(j<height*y0||j>height*stop)still.copy(frame.data,row,row,endRow);
+        else {
+          const right=row+4*Math.round(width*x2);
+          still.copy(frame.data,row,row,row+4*Math.round(width*x0));
+          still.copy(frame.data,right,right,endRow);
+        }
+      }
+    }
+    frames.push(frame);
+  }
+  const name=kind+'_'+id;
+  await save(name,columns,frames);
+  console.log(name,frames.length,width,height);
+}
+async function master(which) {
+  for(const [kind,clips] of Object.entries({walk:walks,hover:orbits}))for(const [id,clip] of Object.entries(clips))
+    if(!which.length||which.includes(kind+'_'+id))await bake(kind,id,clip);
+}
+if(require.main===module)master(process.argv.slice(2)).catch(error=>{console.error(error);process.exitCode=1;});
+module.exports={grade,cleanStride,register,dogDrawings,walks,orbits};

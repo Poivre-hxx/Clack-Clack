@@ -1,0 +1,95 @@
+:root{--ink:#392d28;--muted:#79736d;--rule:#e6e1d7;--accent:#bd433c;--stage:#e6e8df}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:#faf9f5;color:var(--ink);font:15px/1.5 "Segoe UI","Microsoft YaHei UI","PingFang SC",sans-serif}
+button,select,input{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+button,select{border:0;background:none;padding:0}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #ef9083;outline-offset:3px}
+main{width:min(1130px,92vw);margin:clamp(26px,7.8vh,90px) auto}
+header,.live,h1,.section-title,.status,.transport,#pairing{display:flex;align-items:center}
+header{margin:0 0 28px;gap:19px}
+h1{margin:0;gap:13px;white-space:nowrap;font:800 37px/.95 "Trebuchet MS",Arial,sans-serif;letter-spacing:-1.6px}
+.key-logo{display:block;width:35px;height:34px;position:relative}
+.key-logo:before,.key-logo:after{content:"";position:absolute;box-sizing:border-box;border:2px solid var(--ink);border-radius:6px;width:22px;height:20px;box-shadow:0 3px var(--ink)}
+.key-logo:before{background:#febeaf;left:0;top:0;transform:rotate(-12deg)}
+.key-logo:after{background:#fff;right:0;bottom:3px;transform:rotate(9deg)}
+.tagline{border-left:1px solid #cdc7bb;padding-left:19px;font-size:15px;color:#74695f;letter-spacing:1px}
+.live{margin-left:auto;font-size:14px;font-weight:600;gap:11px}
+.live span{width:42px;height:24px;background:#d6d3c9;border-radius:15px;display:block;position:relative}
+.live span:after{content:"";position:absolute;top:3px;left:3px;height:18px;width:18px;border-radius:100%;background:white;box-shadow:0 1px 3px #5c452521;transition:transform .15s}
+.live[aria-checked=true] span{background:#497755}
+.live[aria-checked=true] span:after{transform:translateX(18px)}
+.studio{display:grid;grid-template-columns:minmax(0,1fr) 316px;gap:clamp(22px,3.5vw,50px);align-items:start}
+.player{background:white;border:1px solid var(--rule);border-radius:24px;overflow:hidden;box-shadow:0 6px 16px #4b391308}
+.stage{background:var(--stage);position:relative}
+#stage{display:block;width:100%;height:auto;aspect-ratio:16/9;outline:none}
+.status{position:absolute;left:20px;top:17px;gap:8px;color:#635c54;font-size:13px;pointer-events:none}
+#indicator{display:block;width:7px;height:7px;background:#719172;border-radius:9px}
+.paused #indicator{background:#af9c86}
+#issue{position:absolute;text-align:center;inset:40% 5% 0;color:var(--accent)}
+.transport{padding:16px 21px;gap:17px;color:#51483f;font-variant-numeric:tabular-nums}
+.play{display:grid;place-items:center;background:var(--ink);border-radius:100%;color:white;flex:none;width:39px;height:39px}
+.play:hover{background:#615046}
+.play i{display:block;width:12px;height:13px;border-left:4px solid;border-right:4px solid}
+.paused .play i{height:0;width:0;border:8px solid transparent;border-left:12px solid;margin-right:-11px}
+.replay{font:27px/1 Arial,sans-serif}
+.replay:hover,#speed:hover{color:var(--accent)}
+#progress{margin:0;flex:1;min-width:30px;height:22px;appearance:none;background:transparent}
+#progress::-webkit-slider-runnable-track{height:5px;box-shadow:inset 0 1px 1px #4433220a;border-radius:4px;background:linear-gradient(to right,var(--accent) var(--pc,0%),#efece5 var(--pc,0%))}
+#progress::-webkit-slider-thumb{appearance:none;width:13px;height:13px;margin-top:-4px;background:white;border:3px solid var(--accent);border-radius:100%}
+#progress::-moz-range-progress{background:var(--accent)}
+#stamp,#hint{color:var(--muted);font-size:13px}
+#speed{font-weight:700;font-size:13px;min-width:40px;padding:4px 6px;border-radius:8px;background:#f5f3ee}
+.section-title{justify-content:space-between;margin:3px 0 16px;min-height:28px}
+h2{font-size:17px;margin:0}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.grid button{position:relative;background:white;border:1px solid var(--rule);border-radius:14px;font-size:14px;font-weight:550;padding:10px 3px}
+.grid button:hover{border-color:#b5a899;background:#fffdf9}
+#members{grid-template-columns:repeat(2,minmax(0,1fr))}
+#members button{padding:8px 0 10px}
+#members canvas{display:block;max-width:100%;width:78px;margin:0 auto 2px}
+#members button[aria-pressed=true]{border-color:#904c38;box-shadow:inset 0 0 0 1px #904c38;background:#fff3e6}
+#members button[aria-pressed=true]:after{content:"✓";position:absolute;background:#904c38;color:white;font-size:11px;right:6px;top:6px;line-height:17px;width:17px;border-radius:100%}
+.actions-title{margin-top:26px}
+#pairing{font-size:13px;color:var(--muted);gap:6px}
+#partner{font-size:13px;font-weight:600;color:var(--ink);padding:3px;border:1px solid var(--rule);border-radius:7px;background:#fff}
+#actions button[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}
+.live-mode .transport :is(#replay,#progress,#stamp,#speed){display:none}
+.live-mode #stage{touch-action:none;cursor:crosshair}
+@media(max-width:1000px){
+  .studio{grid-template-columns:minmax(0,1fr) 270px;gap:24px}
+  .grid{gap:8px}
+  #members canvas{width:60px}
+  .actions-title{margin-top:16px}
+  .section-title{margin-bottom:10px}
+  .transport{padding:13px;gap:12px}
+}
+@media(max-width:800px){
+  main{width:min(670px,94vw);margin:22px auto}
+  header{gap:11px;margin-bottom:19px}
+  h1{font-size:30px;gap:8px}
+  .key-logo{transform:scale(.8)}
+  .tagline{padding-left:11px;font-size:12px;letter-spacing:0}
+  .live{gap:7px;font-size:12px}
+  .studio{display:block}
+  .player{border-radius:18px}
+  .status{font-size:11px;left:12px;top:10px}
+  .transport{padding:10px 13px;gap:10px}
+  .play{width:32px;height:32px}
+  #stamp,#speed,#hint{font-size:11px}
+  .replay{font-size:22px}
+  aside{margin:17px 0}
+  #members{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+  #members button{font-size:12px;padding:5px 0 7px;border-radius:10px}
+  #members button[aria-pressed=true]:after{top:-4px;right:-3px}
+  .grid button{font-size:13px;padding:10px 0}
+  h2{font-size:15px}
+}
+@media(max-width:360px){.tagline{display:none}}
+/* The transparent desktop host uses only the shared stage. */
+.desktop body,.desktop .player,.desktop .stage{background:transparent}
+.desktop header,.desktop .transport,.desktop .status,.desktop aside{display:none}
+.desktop main,.desktop .studio,.desktop .player,.desktop .stage,.desktop #stage{display:block;margin:0;padding:0;border:0;box-shadow:none;border-radius:0;width:100%;height:100%;overflow:hidden}
+html.desktop,.desktop body{width:100%;height:100%;overflow:hidden;user-select:none}
+.desktop #stage{cursor:move}

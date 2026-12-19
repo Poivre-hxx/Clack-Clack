@@ -1,0 +1,25 @@
+{
+  "name": "di-di",
+  "version": "0.1.1",
+  "private": true,
+  "description": "键盘同步桌宠",
+  "scripts": {
+    "pack": "node tools/pack.cjs",
+    "test": "node --test tests",
+    "render": "node tools/render.cjs && node tools/proof.cjs",
+    "gifs": "node tools/render.cjs pack",
+    "verify:gifs": "node tools/check-gifs.cjs",
+    "cutout": "node tools/studio.cjs",
+    "seedance": "node tools/seedance.cjs",
+    "archive": "node tools/showcase.cjs && powershell.exe -NoProfile -File tools/archive.ps1",
+    "motion": "node tools/showcase.cjs",
+    "portable": "node tools/portable.cjs",
+    "windows": "powershell.exe -NoProfile -File desktop/build.ps1 -SmokeTest",
+    "typing": "node tools/tour/typing.cjs",
+    "walkthrough": "node tools/tour/capture.cjs && node tools/tour/movie.cjs"
+  },
+  "devDependencies": {
+    "@napi-rs/canvas": "0.1.100",
+    "sharp": "0.35.5"
+  }
+}
