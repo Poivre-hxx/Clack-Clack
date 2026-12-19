@@ -169,8 +169,11 @@
         const a=player.scene();
         player.move(1,1);
         const b=player.scene();
-        player.advance(.09);
+        player.advance(1.99);
+        const waiting=player.scene();
+        player.advance(.01);
         const rest=player.scene();
+        player.move(.7,.3);
         player.tap('KeyD');
         player.advance(.045);
         const raised=player.scene().actors[0].tap;
@@ -179,7 +182,8 @@
         const hit=player.scene();
         player.clearLetters();
         if (a.mouse.x<b.mouse.x && a.mouse.y<b.mouse.y && a.actors[0].x===b.actors[0].x &&
-            b.actors[0].orbit!==undefined && rest.actors[0].sheet==='rabbit' &&
+            b.actors[0].orbit!==undefined && waiting.actors[0].orbit!==undefined &&
+            rest.actors[0].sheet==='rabbit' &&
             rest.mouse.x===b.mouse.x && rest.mouse.y===b.mouse.y &&
             raised===3 && hit.caps[0]?.code==='KeyD' && hit.actors[0].tap===undefined &&
             !hit.key && !player.scene().caps.length) {

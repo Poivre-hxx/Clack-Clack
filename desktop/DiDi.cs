@@ -15,7 +15,7 @@ using Drawing = System.Drawing;
 [assembly: System.Reflection.AssemblyTitle("Di Di")]
 [assembly: System.Reflection.AssemblyProduct("Di Di")]
 [assembly: System.Reflection.AssemblyDescription("键盘同步桌宠")]
-[assembly: System.Reflection.AssemblyVersion("0.1.2.0")]
+[assembly: System.Reflection.AssemblyVersion("0.1.3.0")]
 
 namespace DiDi {
     // Only the optional keycap display identifies letters. Other keys are

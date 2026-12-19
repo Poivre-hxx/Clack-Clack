@@ -113,3 +113,50 @@ test('mouse motion completes a clean cycle without skipping back to a stray pose
     assert.equal(Actions.mouse(id,2.6,{}).actors[0].frame,0);
   }
 });
+
+test('rabbit hover holds the clean plate outside the sleeve and keeps both fills flat',()=>{
+  const frames=PetAtlas.hover_rabbit;
+  assert.equal(frames.length,21);
+  const [,,w,h]=frames[0],ctx=createCanvas(w,h).getContext('2d');
+  let reference;
+  for(const [x,y] of frames){
+    ctx.clearRect(0,0,w,h);
+    ctx.drawImage(bank.hover_rabbit,x,y,w,h,0,0,w,h);
+    const data=Buffer.from(ctx.getImageData(0,0,w,h).data);
+    let pink=0,red=0;
+    for(let j=382;j<489;j++){
+      for(let i=69;i<224;i++){
+        const rgba=data.readUInt32BE(4*(j*w+i));
+        if(rgba===0xfebeaeff) pink++;
+        if(rgba===0xca1c33ff) red++;
+      }
+      data.fill(0,4*(j*w+69),4*(j*w+224));
+    }
+    assert.ok(pink>1800 && red>3000,'paw or sleeve lost its solid colour');
+    if(reference) assert.ok(reference.equals(data),'motion escaped the sleeve');
+    reference=data;
+  }
+  // Sample the unobstructed outer curve of the upright ear at 2x stage scale.
+  const widths=[];
+  for(let y=40;y<120;y++){
+    let ink=0;
+    for(let x=290;x<387;x++){
+      const k=(y*w+x)*4;
+      if(reference[k+3]>127 && reference[k]<138) ink++;
+    }
+    widths.push(ink);
+  }
+  const median=widths.sort((a,b)=>a-b)[40];
+  assert.ok(median>=2 && median<=4,'contour lost its fine line weight');
+});
+
+test('rabbit hover blinks leave no dark rim and only one pale eye patch',()=>{
+  const [,,w,h]=PetAtlas.hover_rabbit[0],ctx=createCanvas(w,h).getContext('2d');
+  const actor=Actions.mouse(Choreography.RABBIT,1.91,{}).actors[0];
+  PetScene.cel(ctx,bank,{...actor,x:w*actor.pivot,y:h,h,w,breath:0,blink:1});
+  for(const [x,y,colour] of [[159,304,[252,226,211]],[247,283,[254,190,174]]]){
+    const pixels=ctx.getImageData(x-13,y+9,26,16).data;
+    for(let p=0;p<pixels.length;p+=4) assert.ok(pixels[p]>240,'pupil visible below closed lid');
+    assert.deepEqual([...ctx.getImageData(x,y+15,1,1).data],[...colour,255]);
+  }
+});

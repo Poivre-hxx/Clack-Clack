@@ -94,7 +94,7 @@ keys(100);take(16);
 chapter('隔空控鼠');
 state.caption='移动指针，桌宠旁的小鼠标跟着移动';
 mouse(130);
-state.caption='鼠标停下约 80 毫秒，前爪放下，恢复待机';
+state.caption='鼠标连续静止 2 秒，前爪放下，恢复待机';
 take(81);
 
 for (const id of names.keys()) {

@@ -41,7 +41,10 @@
     // The Westie take draws a second outline past the high point. Ease the
     // paw back with six clean exposures from the beginning of that arc.
     const retrace=sheet==='hover_westie'?6:0;
-    const step=Math.floor(phase*(frames.length+retrace));
+    // Two short wrist circles per breath keep the new 21-exposure take
+    // moving at its natural cadence, independent of OS pointer events.
+    const wrist=id===RABBIT ? (phase*2)%1 : phase;
+    const step=Math.floor(wrist*(frames.length+retrace));
     const frame=step<frames.length?step:frames.length+retrace-step;
     const pet=Choreography.pets[id],pivot=[.54,.5,.50,.58][id];
     const actor=pose(id,sheet,frame,CENTER,pivot,pet.height/frames[frame][3]);

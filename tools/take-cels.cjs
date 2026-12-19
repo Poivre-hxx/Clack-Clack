@@ -17,8 +17,14 @@ const orbits = {
   collie:[41,66,186,118,686,984,444],
   shepherd:[27,58,136,232,721,988,466],
   westie:[17,31,169,188,709,958,380],
-  rabbit:[27,49,70,125,715,969,458]
+  // Each fourth exposure in this take repeats the previous one.
+  rabbit:[67,94,70,128,742,993,556]
 };
+function exposures(clip) {
+  const [start,end]=clip;
+  return Array.from({length:end-start},(_,i)=>start+i)
+    .filter(i=>clip!==orbits.rabbit || i%4!==2);
+}
 const palettes={
   collie:['211c21','353942','f4f6f9','f2b8b5','69b84e','b4e88b','ffffff'],
   shepherd:['3c2115','f6c582','89725d','f7b59e','e1ab35','ffe07c','ca9364','b2c650','ffffff'],
@@ -31,11 +37,12 @@ const targets={
   collie:['221a1e','343a40','eef1f3','eab7ae','73b557','abde8a','ffffff'],
   shepherd:['392314','eabf86','81705f','efb49a','d6a338','f6db79','c28f66','b6c14f','ffffff'],
   westie:['391e14','f7f9f9','f1bdb0'],
-  rabbit:['421315','eaadab','f3d7ca','b21a33','f2deab','e8b748','d95565']
+  rabbit:['421315','eaadab','f3d7ca','b21a33','f2deab','e8b748','d95565'],
+  reference:['4c0804','fdb9aa','fde3d1','ce172d','fde5b6','f3ab00','f76f7b']
 };
 const tables={};
-function grade(data,id){
-  const p=tables[id]??=targets[id].map((s,i)=>[Buffer.from(s,'hex'),Buffer.from(palettes[id][i],'hex')]);
+function grade(data,id,source=id){
+  const p=tables[source]??=targets[source].map((s,i)=>[Buffer.from(s,'hex'),Buffer.from(palettes[id][i],'hex')]);
   for(let k=0;k<data.length;k+=4){
     if(data[k+3]<4){data.writeUInt32LE(0,k);continue;}
     const r=data[k],g=data[k+1],b=data[k+2];
@@ -90,8 +97,9 @@ async function dogDrawings(){
   return [await save('sit',3,seats,false),await save('bridge',2,bridge)];
 }
 const columns=6;
-function dims([start,end,x,y,r,b,h]){
-  return {count:end-start,width:Math.round((r-x)*h/(b-y)),height:h};
+function dims(clip){
+  const [,,x,y,r,b,h]=clip;
+  return {count:exposures(clip).length,width:Math.round((r-x)*h/(b-y)),height:h};
 }
 async function register() {
   const entries=[];
@@ -120,15 +128,8 @@ function cleanStride(data,width,height,id) {
     ink.copy(data,k);
   }
 }
-// Below the collar, the pale mark belongs only around the right eye.
-function pawColour(data,width,height) {
-  const pink=Buffer.from(palettes.rabbit[1],'hex');
-  for(let k=4*width*Math.ceil(.69*height);k<data.length;k+=4) {
-    const r=data[k],g=data[k+1],b=data[k+2];
-    if(r>=220 && g>=141 && b>=128 && Math.abs(g-b)<32) pink.copy(data,k);
-  }
-}
 async function bake(kind,id,clip) {
+  if(clip===orbits.rabbit) return rabbitHover(clip);
   const {meta,frameFile}=require('./take-key.cjs');
   const walking=kind==='walk',key=id+(walking?'-walk':'-mouse'),bounds=meta(key).bounds;
   const [start,end,left,y,x1,bottom]=clip,{width,height}=dims(clip);
@@ -146,14 +147,13 @@ async function bake(kind,id,clip) {
     }
     const frame=await source.resize(width,height,{fit:'fill'}).ensureAlpha().raw().toBuffer({resolveWithObject:true});
     grade(frame.data,id);
-    if(!walking && id==='rabbit') pawColour(frame.data,width,height);
     if(!walking && frames.length){
       // Only the area swept by the moving foreleg comes from this exposure.
       // The reference plate supplies the face, rump and feet on every frame.
       const still=frames[0].data;
       const [x0,y0,x2,stop]={
         collie:[.25,.60,.78,.895],shepherd:[.28,.60,.765,.91],
-        westie:[.21,.60,.756,.885],rabbit:[.11,.64,.536,.89]
+        westie:[.21,.60,.756,.885]
       }[id];
       for(let j=0;j<height;j++){
         const row=4*j*width,endRow=row+4*width;
@@ -170,6 +170,45 @@ async function bake(kind,id,clip) {
   const name=kind+'_'+id;
   await save(name,columns,frames);
   console.log(name,frames.length,width,height);
+}
+
+// Register the high-resolution drawing to the two shoulder seams and the
+// heel in the video. Keep the original ink for everything outside the moving
+// sleeve, including the fine whiskers that are lost to video compression.
+async function rabbitHover(clip) {
+  const {keyFrame,frameFile}=require('./take-key.cjs');
+  const plate=await sharp('art/plates/rabbit-mouse.png').resize(826,1090,{fit:'fill'})
+    .ensureAlpha().raw().toBuffer();
+  keyFrame(plate,826,1090,'rabbit');
+  grade(plate,'rabbit','reference');
+  const [,,left,top,right,bottom]=clip;
+  const raw={width:right-left,height:bottom-top,channels:4};
+  const {width,height}=dims(clip);
+  const still=await sharp(plate,{raw:{width:826,height:1090,channels:4}})
+    .extract({left:left+7,top:top+3,width:raw.width,height:raw.height}).raw().toBuffer();
+  const [ink,skin,,coat]=palettes.rabbit.map(s=>Buffer.from(s,'hex'));
+  const clamp=t=>Math.max(0,Math.min(1,t));
+  const region={left:183,top:729,width:227,height:153};
+  const frames=[];
+  for(const i of exposures(clip)){
+    const patch=await sharp(frameFile('rabbit-mouse',i)).extract(region).ensureAlpha().raw().toBuffer();
+    const pixels=Buffer.from(still);
+    // Both fills meet a brown outline. Recover coverage from luma, keeping
+    // fractional edges while discarding chroma noise inside each flat fill.
+    for(let y=0,k=0;y<region.height;y++)for(let x=0;x<region.width;x++,k+=4){
+      const j=4*((region.top-top+y)*raw.width+region.left-left+x);
+      const r=patch[k],g=patch[k+1],a=patch[k+3];
+      const paw=g>43;
+      const fill=paw?skin:coat;
+      const coverage=a<240 ? 0 : clamp(paw ? (.3*r+.7*g-46)/138 : (r+.65*g-94)/76);
+      for(let q=0;q<3;q++) pixels[j+q]=Math.round(ink[q]+(fill[q]-ink[q])*coverage);
+      pixels[j+3]=a;
+    }
+    frames.push(await sharp(pixels,{raw}).resize(width,height,{fit:'fill'})
+      .raw().toBuffer({resolveWithObject:true}));
+  }
+  await save('hover_rabbit',columns,frames);
+  console.log('hover_rabbit',frames.length,width,height);
 }
 async function master(which) {
   for(const [kind,clips] of Object.entries({walk:walks,hover:orbits}))for(const [id,clip] of Object.entries(clips))

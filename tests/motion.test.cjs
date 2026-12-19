@@ -228,12 +228,12 @@ test('pixel check over an entire hover loop: feet do not slide, the raised paw m
   }
 });
 
-test('each live pet rests after 80 ms without pointer activity and leaves the mouse in place',()=>{
+test('each live pet rests after two seconds without pointer activity and leaves the mouse in place',()=>{
   for(const [id,pet] of pets.entries()){
     const p=new PetPlayer(id,true);
     p.move(.5,-.5);
     const pos=p.scene().mouse;
-    p.advance(.079);
+    p.advance(1.999);
     assert.equal(p.scene().actors[0].sheet,'hover_'+pet.id);
     p.advance(.001);
     assert.deepEqual(p.scene().actors,Actions.idle(id,p.t).actors);
@@ -249,9 +249,9 @@ test('each live pet rests after 80 ms without pointer activity and leaves the mo
 test('movement and clicks restart the rest delay, independently of the click highlight and pause',()=>{
   const p=new PetPlayer(RABBIT,true);
   p.move(-1,1);
-  p.advance(.05);
+  p.advance(1.4);
   p.move(1,-1);
-  p.advance(.05);
+  p.advance(1.4);
   assert.equal(p.scene().actors[0].sheet,'hover_rabbit');
   p.move(1,-1,true);
   assert.ok(p.scene().mouse.down);
@@ -261,13 +261,32 @@ test('movement and clicks restart the rest delay, independently of the click hig
   p.advance(3);
   assert.deepEqual(p.scene(),paused);
   p.toggle();
-  p.advance(.015);
+  p.advance(1.935);
   assert.equal(p.scene().actors[0].sheet,'hover_rabbit');
   p.advance(.02);
   assert.deepEqual(p.scene().actors,Actions.idle(RABBIT,p.t).actors);
   p.play('mouse');
   p.advance(3);
   assert.equal(p.scene().actors[0].sheet,'hover_rabbit');
+});
+
+test('slow pointer travel stays in one uninterrupted hover until a tap takes over',()=>{
+  for(const [id,pet] of pets.entries()){
+    const p=new PetPlayer(id,true);
+    for(const [i,gap] of [.09,.24,.61,1.4,.4,1.99].entries()){
+      p.move(.01*i,.5);
+      for(let j=0;j<60;j++){
+        p.advance(gap/60);
+        assert.equal(p.scene().actors[0].sheet,'hover_'+pet.id);
+      }
+    }
+    p.tap('KeyD');
+    assert.ok(p.scene().actors[0].tap);
+    p.release('KeyD');
+    assert.deepEqual(p.scene().actors,Actions.idle(id,p.t).actors);
+    p.advance(.2);
+    assert.deepEqual(p.scene().actors,Actions.idle(id,p.t).actors);
+  }
 });
 
 test('typing interrupts the mouse pose and shows the matching letter by the active paw',()=>{
@@ -342,7 +361,7 @@ test('desktop letter permission never replays a tap, and key-up cannot interrupt
   const moving=p.scene();
   p.release();p.showLetter('KeyA');
   assert.deepEqual(p.scene(),moving);
-  p.advance(.08);
+  p.advance(2);
   assert.deepEqual(p.scene().actors,Actions.idle(RABBIT,p.t).actors);
 });
 

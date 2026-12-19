@@ -10,7 +10,7 @@
     [[103,174,15,15,0,'#ffffff'],[211,174,15,15,0,'#ffffff']],
     [[276,461,33,45,0,'#fce2d3'],[441,461,33,45,0,'#febeae']]
   ];
-  function blink(c,p,eyes=lids[p.id]) {
+  function blink(c,p,eyes=lids[p.id],lineWidth=2.85) {
     const q=p.blink;
     for(const [x,y,rx,ry,angle,color] of eyes) {
       c.save(); c.translate(x,y);c.rotate(angle);
@@ -27,7 +27,7 @@
         c.globalAlpha=(q-.58)/.42;
         c.beginPath(); c.moveTo(-rx*.86,ry*.13);
         c.quadraticCurveTo(0,-ry*.54,rx*.86,ry*.13);
-        c.lineWidth=Math.min(rx*.38,2.85*PetAtlas[p.sheet][p.frame][3]/p.h);
+        c.lineWidth=Math.min(rx*.38,lineWidth*PetAtlas[p.sheet][p.frame][3]/p.h);
         c.strokeStyle=p.id===RABBIT?'#4a120f':p.id===0?'#171419':'#3c1c10';
         c.lineCap='round'; c.stroke();
       }

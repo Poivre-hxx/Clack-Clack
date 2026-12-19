@@ -1,8 +1,9 @@
 (() => {
   'use strict';
   const {RABBIT,LENGTH,pets,exchange,clamp} = Choreography;
-  // A short gap between pointer samples is normal, even while moving.
-  const mouseIdleDelay=.08, letterLife=.24, releaseFade=.12;
+  // Slow pointer movement and repositioning can leave long gaps between
+  // samples. Only the mouse pose gets this grace period. A tap takes over now.
+  const mouseIdleDelay=2, letterLife=.24, releaseFade=.12;
   const isLetter=code=>typeof code==='string' && /^Key[A-Z]$/.test(code);
   const durations={enter:LENGTH,leave:LENGTH,idle:8.8,typing:5.2,mouse:5.2,walk:5.2,live:0};
   const validId = id => Number.isInteger(id) && id>=0 && id<pets.length;
