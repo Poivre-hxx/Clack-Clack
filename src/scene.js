@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const {WIDTH,HEIGHT,RABBIT,FLOOR,LINE} = Choreography;
+  const {WIDTH,HEIGHT,RABBIT,POMERANIAN,FLOOR,LINE} = Choreography;
   const PAPER = '#e6e8df';
   // Keep the face and the ears registered during a blink. These eye mattes
   // live in the unscaled source cel's coordinates, not screen coordinates.
@@ -45,14 +45,16 @@
     c.save();
     if (p.flip) c.scale(-1,1);
     c.translate(-p.pivot*p.w,-p.h);c.scale(p.w/w,p.h/h);
-    if (p.gait) Gait.rabbit(c,bank[p.sheet],p,[sx,sy,w,h]);
+    if (p.sheet==='hover_pomeranian') c.drawImage(bank.hover(p.sheet,p.frame),0,0);
+    else if (p.gait) Gait.rabbit(c,bank[p.sheet],p,[sx,sy,w,h]);
     else if (p.nod) Gait.nod(c,bank[p.sheet],p,[sx,sy,w,h],blink);
     else if (p.orbit!==undefined) Hover.draw(c,bank.hover(p.sheet,p.frame),p,blink);
     else {
-      if (p.breath!==undefined || p.tap!==undefined) {
+      if (p.breath!==undefined || p.tap!==undefined || p.sheet==='idle_pomeranian') {
         // A seated breath settles into the collar. Tail and paws stay planted.
         const strip=bank.strip(Paws.sheet(p.id),p.tap||0);
-        const split=h-strip.height+1;
+        // The Pomeranian has baked-in breathing and needs no overlap.
+        const split=h-strip.height+(p.id===POMERANIAN ? 0 : 1);
         c.drawImage(strip,0,h-strip.height);
         c.translate(0,(p.breath||0)*h/p.h);
         c.drawImage(bank[p.sheet],sx,sy,w,split,0,0,w,split);
@@ -74,7 +76,7 @@
     // Mipmapped filtering keeps the ink on tiny whiskers smooth on desktop.
     c.imageSmoothingQuality = 'medium';
     if (state.bg) {c.fillStyle=state.bg;c.fillRect(0,0,WIDTH,HEIGHT);}
-    const actors = state.actors || [Choreography.sit(state.pet ?? RABBIT)];
+    const actors = state.actors || [Choreography.sit(state.pet ?? POMERANIAN)];
     for (const p of actors) shadow(c,p);
     const mouse=state.mouse || {};
     // The top of the keyboard is five pixels behind the seated toes.

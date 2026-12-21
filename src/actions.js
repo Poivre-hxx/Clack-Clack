@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const {clamp,ease,RABBIT,sit,pose,CENTER} = Choreography;
+  const {clamp,ease,RABBIT,POMERANIAN,sit,pose,CENTER} = Choreography;
 
   function blink(t) {
     // A fast close, a brief hold and a softer return. Occasional double blink.
@@ -12,6 +12,12 @@
     return 0;
   }
   function idle(id,t) {
+    if(id===POMERANIAN){
+      const actor=sit(id);
+      // Blinking, breathing and ear flicks are part of the recorded take.
+      actor.frame=Math.floor(t*PetAtlas[actor.sheet].length/4.4)%PetAtlas[actor.sheet].length;
+      return {actors:[actor]};
+    }
     const pause = id===RABBIT && (t%8.8)>3.78 && (t%8.8)<4.65;
     const actor = sit(id,CENTER,pause);
     const breath=1-Math.cos(t*3/8.8*2*Math.PI);
@@ -41,12 +47,11 @@
     // The Westie take draws a second outline past the high point. Ease the
     // paw back with six clean exposures from the beginning of that arc.
     const retrace=sheet==='hover_westie'?6:0;
-    // Two short wrist circles per breath keep the new 21-exposure take
-    // moving at its natural cadence, independent of OS pointer events.
-    const wrist=id===RABBIT ? (phase*2)%1 : phase;
+    // Play the shorter wrist circles twice per breath.
+    const wrist=id===RABBIT || id===POMERANIAN ? (phase*2)%1 : phase;
     const step=Math.floor(wrist*(frames.length+retrace));
     const frame=step<frames.length?step:frames.length+retrace-step;
-    const pet=Choreography.pets[id],pivot=[.54,.5,.50,.58][id];
+    const pet=Choreography.pets[id],pivot=[.54,.5,.50,.58,.5][id];
     const actor=pose(id,sheet,frame,CENTER,pivot,pet.height/frames[frame][3]);
     actor.orbit=phase*2*Math.PI;
     actor.breath=.5-.5*Math.cos(actor.orbit-.4);

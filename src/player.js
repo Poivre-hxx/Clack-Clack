@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const {RABBIT,LENGTH,pets,exchange,clamp} = Choreography;
+  const {RABBIT,POMERANIAN,LENGTH,pets,exchange,clamp} = Choreography;
   // Slow pointer movement and repositioning can leave long gaps between
   // samples. Only the mouse pose gets this grace period. A tap takes over now.
   const mouseIdleDelay=2, letterLife=.24, releaseFade=.12;
@@ -11,10 +11,10 @@
   // No wall clock, DOM, or keyboard text in the player. A scrub and a replay
   // of the same time always return the same pose.
   class Player {
-    constructor(pet=RABBIT,live=false) {
-      this.pet=validId(pet)?pet:RABBIT;
+    constructor(pet=POMERANIAN,live=false) {
+      this.pet=validId(pet)?pet:POMERANIAN;
       this.partner=this.pet===0?RABBIT:0;
-      this.mode=live?'live':'enter';
+      this.mode=live?'live':'idle';
       this.speed=1;
       this.reset();
     }

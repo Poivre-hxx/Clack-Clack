@@ -4,14 +4,14 @@ Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $dist = Join-Path $root 'dist'
-$cast = @('collie','shepherd','westie','rabbit')
+$cast = @('collie','shepherd','westie','rabbit','pomeranian')
 
 function Export-DiDiArchive([string]$name, [hashtable]$files) {
     $level = [System.IO.Compression.CompressionLevel]::Optimal
     $archive = Join-Path $dist "Di~~-$name.zip"
     $source = @{}
     foreach($target in $files.Keys) {
-        if ($target -match '(^/|\\|\.\.|golden|pomeranian)') { throw "Bad entry $target" }
+        if ($target -match '(^/|\\|\.\.|golden)') { throw "Bad entry $target" }
         $item = Get-Item -LiteralPath (Join-Path $root $files[$target])
         if (!$item.FullName.StartsWith($root+'\') -or !$item.Length) { throw "Invalid source $target" }
         $source[$target] = $item
@@ -52,10 +52,16 @@ foreach ($name in $cast) {
         $gifs[$gif]="dist/$gif"
     }
 }
-if($gifs.Count -ne 41){throw 'Expected 40 GIFs and the index'}
+foreach ($action in @('greet','exit')) {
+    $gifs["layers/pomeranian/$action.gif"]="dist/layers/pomeranian/$action.gif"
+}
+if($gifs.Count -ne 58){throw 'Expected 57 GIFs and the index'}
 Export-DiDiArchive 'GIF' $gifs
 
 $art = @{'lineup.png'='art/lineup.png';'rabbit.png'='dist/art/rabbit.png';'rabbit-lookback.png'='art/rabbit-lookback-hd.png'}
+$art['pomeranian.png']='art/dogs/pomeranian-prototype.png'
+$art['Di~~.ico']='dist/Di~~.ico'
+$art['Di~~-Icon.png']='dist/Di~~-Icon.png'
 foreach($name in $cast[0..2]){
     $art["$name.png"]="art/dogs/$name.png"
     foreach($pose in @('turn','profile')){$art["$pose/$name.png"]="art/dogs/$pose/$name.png"}
@@ -69,7 +75,7 @@ if ($IncludeSources) {
         $seedance[$clip.file]='dist/'+$clip.file
         $seedance[$clip.reference]='art/'+$clip.reference
     }
-    if ($seedance.Count -ne 25) {throw 'Expected 12 takes and 12 plates'}
+    if ($seedance.Count -ne 37) {throw 'Expected 18 takes and 18 plates'}
     Export-DiDiArchive 'Seedance-720p' $seedance
 }
 

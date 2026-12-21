@@ -126,6 +126,7 @@ async function pack(patch, name, cols, rows, file, keep = cols * rows) {
   const patch=sample(ref,455,580);
   for (const spec of sheets) entries.push(await pack(patch,...spec));
   entries.push(...await register());
+  entries.push(...await require('./pomeranian.cjs').register());
   await require('./tap-atlas.cjs').writeAtlas(entries);
   console.log(entries.reduce((n,[,v])=>n+v.length,0)+' cels packed.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

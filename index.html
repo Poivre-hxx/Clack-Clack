@@ -5,8 +5,12 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Di~~</title>
   <meta name="description" content="键盘同步桌宠">
+  <link rel="icon" type="image/png" href="assets/icon.png">
   <link rel="stylesheet" href="src/ui.css">
-  <script>if (window.diDiDesktop && window.chrome?.webview) document.documentElement.className='desktop';</script>
+  <script>
+    if ((window.diDiDesktop && window.chrome?.webview) || window.webkit?.messageHandlers?.diDi)
+      document.documentElement.className='desktop';
+  </script>
 </head>
 <body>
   <main>
@@ -26,8 +30,9 @@
           <button class="play" id="play" aria-label="暂停" title="暂停"><i></i></button>
           <button class="replay" id="replay" title="重播" aria-label="重播">↻</button>
           <input id="progress" type="range" min="0" max="1000" value="0" aria-label="播放进度">
-          <output id="stamp">0.0 / 7.8 s</output>
+          <output id="stamp">0.0 / 8.8 s</output>
           <button id="speed" title="切换播放速度" aria-label="播放速度">1×</button>
+          <button id="mute" title="关闭换班音效" aria-label="换班音效" aria-pressed="false">🔊</button>
           <span id="hint" hidden>在页面内敲键，或在画面上移动鼠标</span>
         </div>
       </section>
@@ -57,6 +62,7 @@
   <script src="src/desk.js"></script>
   <script src="src/hover.js"></script>
   <script src="src/scene.js"></script>
+  <script src="src/sound.js"></script>
   <script src="src/player.js"></script>
   <script src="src/app.js"></script>
 </body>

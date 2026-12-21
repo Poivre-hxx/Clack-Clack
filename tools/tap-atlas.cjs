@@ -23,7 +23,7 @@ async function writeAtlas(entries) {
   const art=entries.filter(([name])=>!name.startsWith('tap_'));
   await require('./dog-taps.cjs').dogStrips(art.find(([name])=>name==='sit')[1],saveStrips);
   await rabbitStrips(art.find(([name])=>name==='rabbit')[1]);
-  const files=[...require('./dog-art.cjs').dogs.map(d=>d.id),'rabbit'].map(id=>'tap_'+id+'.png');
+  const files=art.filter(([key])=>key.startsWith('hover_')).map(([key])=>'tap_'+key.slice(6)+'.png');
   for(const file of files) {
     const {width,height}=await sharp('assets/frames/'+file).metadata();
     const w=width/4-6,h=height/3-6;

@@ -86,7 +86,7 @@ async function capture(read,done){
     cast.add(id);
     frames.push({...f,overlays,page,width,id:Number(id)});
   }
-  assert.equal(cast.size,4);
+  assert.equal(cast.size,5);
   const report={fps,exe:digest(fs.readFileSync(exe)),chapters,frames};
   fs.writeFileSync(dir+'/capture.json',JSON.stringify(report));
   console.log('Captured',frames.length,'frames,',files.size,'distinct PNGs,',frames.length/fps,'s');

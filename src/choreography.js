@@ -1,12 +1,13 @@
 /* A cue list of hand-drawn cels. Times in seconds, registration at ground level. */
 (() => {
   'use strict';
-  const RABBIT = 3, CENTER = 384, FLOOR = 336, WIDTH = 768, HEIGHT = 432, LINE = 2.6;
+  const RABBIT = 3, POMERANIAN = 4, CENTER = 384, FLOOR = 336, WIDTH = 768, HEIGHT = 432, LINE = 2.6;
   const pets = [
     {id:'collie', name:'边牧', height:273, nose:172, stride:150, walk:244, pivot:.55},
     {id:'shepherd', name:'德牧', height:285, nose:214, stride:162, walk:260, pivot:.50},
     {id:'westie', name:'西高地', height:228, nose:162, stride:117, walk:211, pivot:.50},
-    {id:'rabbit', name:'兔子', height:278, nose:362, stride:104, walk:302, pivot:.562, scale:.727}
+    {id:'rabbit', name:'兔子', height:278, nose:362, stride:104, walk:302, pivot:.562, scale:.727},
+    {id:'pomeranian', name:'博美', height:192, walk:192, pivot:.5}
   ];
   const clamp = t => Math.max(0, Math.min(1,t));
   function ease(t) { t=clamp(t); return t*t*(3-2*t); }
@@ -22,10 +23,16 @@
     return {id, sheet, frame, x, y:FLOOR-lift, pivot, w:w*scale, h:h*scale, flip};
   }
   function sit(id, x=CENTER, sly=false) {
+    if(id===POMERANIAN) return pom('idle',0,x);
     const sheet = id===RABBIT ? 'rabbit' : 'sit';
     const frame = id===RABBIT ? (sly ? 0 : 1) : id;
     const [, , w,h] = PetAtlas[sheet][frame];
     return pose(id,sheet,frame,x,pets[id].nose/w,pets[id].height/h);
+  }
+  // These are single takes, with a beginning and end rather than a stride.
+  function pom(kind,progress,x) {
+    const sheet=kind+'_pomeranian',n=PetAtlas[sheet].length;
+    return pose(POMERANIAN,sheet,Math.min(n-1,Math.floor(clamp(progress)*n)),x,.5,.5);
   }
   function courtesy(frame,x) {
     const pivots = [.56,.56,.56,.56,.49,.49,.55,.56];
@@ -47,6 +54,7 @@
   function walk(id,start,end,t,duration,back=false) {
     const u=clamp(t/duration), distance=(end-start)*pace(u,.12);
     const pet=pets[id], x=start+distance;
+    if(id===POMERANIAN) return pom('walk',u,x);
     const cycle=Math.abs(distance)/pet.stride;
     if(back) {
       // This rear view is unique to the rabbit's look back. Keep its hands
@@ -63,11 +71,17 @@
   }
   const CENTER_DOG = 520, LEFT = 244, RIGHT = 506, MEET = 2.8, LENGTH = 7.84;
   function enter(id,t) {
+    if(id===POMERANIAN) return walk(id,-120,LEFT,t-.29,MEET-.29);
     if(id===RABBIT) return walk(id,-126,LEFT,t-.12,MEET-.12);
     if(t<2.55) return walk(id,-182,LEFT,t-.45,2.10);
     return bridge(id,t<2.68,LEFT);
   }
   function makeRoom(id,t) {
+    if(id===POMERANIAN) {
+      if(t<.85) return sit(id);
+      if(t<2.42) return walk(id,CENTER,CENTER_DOG,t-.85,1.57);
+      return pom('exit',0,CENTER_DOG);
+    }
     if(id===RABBIT) {
       if (t < 1.03) return sit(id,CENTER,t>.82);
       if (t < 1.17) return turn(1,CENTER);
@@ -130,15 +144,30 @@
     if(t<start+2.30) return walk(id,CENTER_DOG,WIDTH+186,t-start-.30,2);
     return null;
   }
+  function pomArrives(t) {
+    // The other pet has cleared the desk by the time the paw comes down.
+    if(t<3.18) return pom('greet',t/3.18,LEFT);
+    if(t<4.72) return walk(POMERANIAN,LEFT,CENTER,t-3.18,1.54);
+    return sit(POMERANIAN);
+  }
+  function pomLeaves(t,rabbit) {
+    // Close the eyes in reply, then glide away in the same take. The
+    // rabbit extends its invitation a little later than the dogs bow.
+    const start=rabbit?1.35:.46;
+    const progress=clamp((t-start)/(5-start));
+    if(progress===1) return null;
+    const x=CENTER_DOG+(WIDTH+120-CENTER_DOG)*pace((progress-.32)/.68,.17);
+    return pom('exit',progress,x);
+  }
   function exchange(from,to,time) {
     if(time<=0) return [sit(from)];
     if(time>=LENGTH || from===to) return [sit(to)];
     if(time<MEET) return [enter(to,time),makeRoom(from,time)];
     const t=time-MEET;
-    const incoming=to===RABBIT?rabbitArrives(t):dogArrives(to,t,from===RABBIT);
-    const outgoing=from===RABBIT?rabbitLeaves(t):dogLeaves(from,t,to===RABBIT);
+    const incoming=to===POMERANIAN?pomArrives(t):to===RABBIT?rabbitArrives(t):dogArrives(to,t,from===RABBIT);
+    const outgoing=from===POMERANIAN?pomLeaves(t,to===RABBIT):from===RABBIT?rabbitLeaves(t):dogLeaves(from,t,to===RABBIT);
     return outgoing?[incoming,outgoing]:[incoming];
   }
 
-  globalThis.Choreography = {pets, WIDTH,HEIGHT,CENTER,FLOOR,RABBIT,LENGTH,LINE,clamp,ease,pose,sit,courtesy,walk,exchange};
+  globalThis.Choreography = {pets, WIDTH,HEIGHT,CENTER,FLOOR,RABBIT,POMERANIAN,LENGTH,LINE,clamp,ease,pose,sit,courtesy,walk,exchange};
 })();

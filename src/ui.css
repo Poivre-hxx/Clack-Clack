@@ -34,20 +34,23 @@ h1{margin:0;gap:13px;white-space:nowrap;font:800 37px/.95 "Trebuchet MS",Arial,s
 .play i{display:block;width:12px;height:13px;border-left:4px solid;border-right:4px solid}
 .paused .play i{height:0;width:0;border:8px solid transparent;border-left:12px solid;margin-right:-11px}
 .replay{font:27px/1 Arial,sans-serif}
-.replay:hover,#speed:hover{color:var(--accent)}
+.replay:hover,#speed:hover,#mute:hover{color:var(--accent)}
 #progress{margin:0;flex:1;min-width:30px;height:22px;appearance:none;background:transparent}
 #progress::-webkit-slider-runnable-track{height:5px;box-shadow:inset 0 1px 1px #4433220a;border-radius:4px;background:linear-gradient(to right,var(--accent) var(--pc,0%),#efece5 var(--pc,0%))}
 #progress::-webkit-slider-thumb{appearance:none;width:13px;height:13px;margin-top:-4px;background:white;border:3px solid var(--accent);border-radius:100%}
 #progress::-moz-range-progress{background:var(--accent)}
 #stamp,#hint{color:var(--muted);font-size:13px}
-#speed{font-weight:700;font-size:13px;min-width:40px;padding:4px 6px;border-radius:8px;background:#f5f3ee}
+#speed,#mute{font-weight:700;font-size:13px;min-width:40px;padding:4px 6px;border-radius:8px;background:#f5f3ee}
+#mute{min-width:34px;font-size:14px}
+#mute[aria-pressed=true]{opacity:.5}
 .section-title{justify-content:space-between;margin:3px 0 16px;min-height:28px}
 h2{font-size:17px;margin:0}
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .grid button{position:relative;background:white;border:1px solid var(--rule);border-radius:14px;font-size:14px;font-weight:550;padding:10px 3px}
 .grid button:hover{border-color:#b5a899;background:#fffdf9}
-#members{grid-template-columns:repeat(2,minmax(0,1fr))}
-#members button{padding:8px 0 10px}
+#members{grid-template-columns:repeat(6,minmax(0,1fr))}
+#members button{grid-column:span 2;padding:8px 0 10px}
+#members button:nth-last-child(-n+2){grid-column:span 3}
 #members canvas{display:block;max-width:100%;width:78px;margin:0 auto 2px}
 #members button[aria-pressed=true]{border-color:#904c38;box-shadow:inset 0 0 0 1px #904c38;background:#fff3e6}
 #members button[aria-pressed=true]:after{content:"✓";position:absolute;background:#904c38;color:white;font-size:11px;right:6px;top:6px;line-height:17px;width:17px;border-radius:100%}
@@ -80,7 +83,8 @@ h2{font-size:17px;margin:0}
   #stamp,#speed,#hint{font-size:11px}
   .replay{font-size:22px}
   aside{margin:17px 0}
-  #members{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+  #members{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+  #members button,#members button:nth-last-child(-n+2){grid-column:auto}
   #members button{font-size:12px;padding:5px 0 7px;border-radius:10px}
   #members button[aria-pressed=true]:after{top:-4px;right:-3px}
   .grid button{font-size:13px;padding:10px 0}

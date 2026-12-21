@@ -1,18 +1,19 @@
 'use strict';
-// Key the 24 fps green-screen sources at their native resolution. Walking
-// dogs use landscape plates, while the seated actions and rabbit use 3:4.
+// Key the 24 fps green-screen sources at their native resolution.
 const fs=require('node:fs');
 const path=require('node:path');
 const {execFileSync}=require('node:child_process');
 const sharp=require('sharp');
 const {ffmpeg}=require('./studio.cjs');
 const {dogs}=require('./dog-art.cjs');
-const names=[...dogs.map(d=>d.id),'rabbit'];
-const keys=[...names.slice(0,-1),...names.map(n=>n+'-walk'),...names.map(n=>n+'-mouse')];
+const original=[...dogs.map(d=>d.id),'rabbit'];
+const names=[...original,'pomeranian'];
+const keys=[...dogs.map(d=>d.id),...original.map(n=>n+'-walk'),...names.map(n=>n+'-mouse'),
+  'pomeranian','pomeranian-idle','pomeranian-slide','pomeranian-greet','pomeranian-exit'];
 const dir=key=>path.join('.work','takes',key);
 const frameFile=(key,i)=>path.join(dir(key),i+'.png');
 const meta=key=>JSON.parse(fs.readFileSync(path.join(dir(key),'bounds.json'),'utf8'));
-const ink={collie:[33,28,33],shepherd:[60,33,21],westie:[60,28,16],rabbit:[67,16,12]};
+const ink={collie:[33,28,33],shepherd:[60,33,21],westie:[60,28,16],rabbit:[67,16,12],pomeranian:[57,28,18]};
 const luma=(r,g,b)=>r*.299+g*.587+b*.114;
 function keyFrame(data,w,h,id){
   const pen=ink[id], low=luma(...pen);
@@ -62,7 +63,10 @@ async function extract(key){
   const input='dist/studio/'+key+'-Seedance-720p.mov';
   const {width,height,r_frame_rate}=JSON.parse(execFileSync('ffprobe',['-v','error','-select_streams','v:0',
     '-show_entries','stream=width,height,r_frame_rate','-of','json',input],{encoding:'utf8',windowsHide:true})).streams[0];
-  if(r_frame_rate!=='24/1'||width*height!==834*1112)throw Error('Unexpected format '+key);
+  const valid=key.startsWith('pomeranian')
+    ? (/-slide$|-exit$/.test(key)?width===1280&&height===720:width===960&&height===960)
+    : width*height===834*1112;
+  if(r_frame_rate!=='24/1'||!valid)throw Error('Unexpected format '+key);
   fs.mkdirSync(dir(key),{recursive:true});
   const proc=ffmpeg(['-i',input,'-an','-frames:v','97','-pix_fmt','rgba','-f','rawvideo','pipe:1'],'pipe');
   proc.stdin.end();

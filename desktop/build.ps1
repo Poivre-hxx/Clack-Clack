@@ -25,10 +25,10 @@ $bindings = @('lib/net462/Microsoft.Web.WebView2.Core.dll','lib/net462/Microsoft
 foreach ($file in $bindings) {
     Copy-Item -LiteralPath (Join-Path $sdk $file) -Destination $destination -Force
 }
-& node.exe (Join-Path $root 'tools/portable.cjs')
-if ($LASTEXITCODE -ne 0) { throw 'HTML build failed' }
 & node.exe (Join-Path $root 'tools/icon.cjs')
 if ($LASTEXITCODE -ne 0) { throw 'Icon build failed' }
+& node.exe (Join-Path $root 'tools/portable.cjs')
+if ($LASTEXITCODE -ne 0) { throw 'HTML build failed' }
 Copy-Item -LiteralPath (Join-Path $root 'dist/Di~~.html') -Destination $destination -Force
 $exe = Join-Path $destination 'Di~~.exe'
 $single = Join-Path $root 'dist/Di~~.exe'

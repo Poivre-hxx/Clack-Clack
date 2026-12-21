@@ -5,13 +5,51 @@ const {createCanvas}=require('@napi-rs/canvas');
 const {loadBank}=require('../tools/render.cjs');
 const {landmarks}=require('../tools/coat.cjs');
 require('../src/player.js');
-const {pets,RABBIT,LENGTH,exchange,sit}=Choreography;
+const {pets,RABBIT,POMERANIAN,LENGTH,exchange,sit}=Choreography;
 let bank;
 
 before(async()=>{bank=await loadBank();});
 
+test('the first visible character is the Pomeranian in the preview and live player',()=>{
+  for(const p of [new PetPlayer(),new PetPlayer(undefined,true),new PetPlayer(-1,true)]){
+    assert.equal(p.current,POMERANIAN);
+    assert.equal(p.scene().actors[0].sheet,'idle_pomeranian');
+    const frames=new Set();
+    for(let i=0;i<220;i++){
+      frames.add(p.scene().actors[0].frame);
+      p.advance(.04);
+    }
+    assert.equal(frames.size,PetAtlas.idle_pomeranian.length);
+  }
+});
+
+test('the Pomeranian glides, waves once and uses a separate departure with every partner',()=>{
+  for(const other of pets.keys()){
+    if(other===POMERANIAN)continue;
+    for(const [from,to,order] of [
+      [other,POMERANIAN,['walk','greet','walk','idle']],
+      [POMERANIAN,other,['idle','walk','exit']]
+    ]){
+      const stages=[];
+      let lastX=-Infinity,lastFrame=-1;
+      for(let i=0;i<=784;i++){
+        const p=exchange(from,to,i/100).find(p=>p.id===POMERANIAN);
+        if(!p)continue;
+        const kind=p.sheet.split('_')[0];
+        if(stages.at(-1)!==kind){stages.push(kind);lastFrame=-1;}
+        assert.equal(p.flip,false);
+        assert.equal(p.y,Choreography.FLOOR);
+        assert.equal(p.h,pets[POMERANIAN].height);
+        assert.ok(p.x>=lastX && p.frame>=lastFrame,'a glide or gesture reversed');
+        lastX=p.x;lastFrame=p.frame;
+      }
+      assert.deepEqual(stages,order);
+    }
+  }
+});
+
 test('all packed drawings have valid bounds, including every breed',()=>{
-  assert.deepEqual(pets.map(p=>p.name),['边牧','德牧','西高地','兔子']);
+  assert.deepEqual(pets.map(p=>p.name),['边牧','德牧','西高地','兔子','博美']);
   for (const [name,rects] of Object.entries(PetAtlas)) {
     for(const [x,y,w,h] of rects) {
       assert.ok(x>=0 && y>=0 && w>0 && h>0);
@@ -46,7 +84,7 @@ test('all rabbit expressions retain one patch on the anatomical right, even when
   assert.equal(count,34);
 });
 
-test('all 12 handovers start and finish in the registered front poses',()=>{
+test('all 20 handovers start and finish in the registered front poses',()=>{
   for (let i=0;i<pets.length;i++) for (let j=0;j<pets.length;j++) {
     if (i===j) continue;
     assert.deepEqual(exchange(i,j,0),[sit(i)]);
@@ -67,7 +105,7 @@ test('all 12 handovers start and finish in the registered front poses',()=>{
   }
 });
 
-test('noses, whiskers and tails clear the other actor throughout all 12 handovers',()=>{
+test('noses, whiskers and tails clear the other actor throughout all 20 handovers',()=>{
   const w=384,h=172,c=createCanvas(w,h).getContext('2d');
   c.scale(.5,.5);
   const cache=new Map();

@@ -9,15 +9,41 @@ const {pets,WIDTH}=Choreography;
 let bank;
 before(async()=>{bank=await loadBank();});
 
-test('the slate contains three new taps, four walks and four mouse takes',()=>{
+test('each take has a matching pet and the Pomeranian gets its own six actions',()=>{
   assert.deepEqual(names,pets.map(p=>p.id));
-  assert.equal(new Set(keys).size,11);
+  assert.equal(new Set(keys).size,17);
   for(const [i,{id}] of pets.entries()){
     assert.equal(keys.includes(id),i!==Choreography.RABBIT);
-    for(const action of ['walk','mouse']) assert.ok(keys.includes(id+'-'+action));
+    const moves=i===Choreography.POMERANIAN?['slide','mouse','idle','greet','exit']:['walk','mouse'];
+    for(const action of moves) assert.ok(keys.includes(id+'-'+action));
     assert.equal(PetAtlas['tap_'+id].length,12);
     assert.ok(PetAtlas['walk_'+id].length>=16);
     assert.ok(PetAtlas['hover_'+id].length>=14);
+  }
+});
+
+test('the Pomeranian keeps its right-side clip and covers its feet throughout both glides',()=>{
+  for(const kind of ['walk','exit']){
+    const key=kind+'_pomeranian';
+    const [,,w,h]=PetAtlas[key][0],ctx=createCanvas(w,h).getContext('2d');
+    let minHeight=h,maxHeight=0;
+    for(const [index,[sx,sy]] of PetAtlas[key].entries()){
+      ctx.clearRect(0,0,w,h);
+      ctx.drawImage(bank[key],sx,sy,w,h,0,0,w,h);
+      const rgba=ctx.getImageData(0,0,w,h).data;
+      let toes=0,clip=0,top=h;
+      for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+        const k=4*(y*w+x);
+        if(rgba[k+3]<128)continue;
+        top=Math.min(top,y);
+        if(y>h*.8 && y<h-22 && Math.abs(x-w/2)<55 && rgba[k]<120)toes++;
+        if(y<h*.44 && x>w*.55 && rgba[k]>218 && rgba[k+2]-rgba[k+1]>3 && rgba[k]-rgba[k+1]>8)clip++;
+      }
+      assert.equal(toes,0,key+' exposed a paw at '+index);
+      assert.ok(clip>180,key+' lost the pink clip at '+index);
+      minHeight=Math.min(minHeight,h-top);maxHeight=Math.max(maxHeight,h-top);
+    }
+    assert.ok(minHeight>.96*maxHeight,key+' flattened');
   }
 });
 
@@ -166,7 +192,7 @@ function earWidth(ctx,p) {
   const [,,w,h]=PetAtlas[p.sheet][p.frame];
   // The right-hand edge of the upright ear is clear of locks and features.
   // Each dark outline meets a different fur colour, so use its midpoint.
-  const threshold=[43,98,157,161][p.id],widths=[];
+  const threshold=[43,98,157,161,156][p.id],widths=[];
   const data=ctx.getImageData(0,0,w,h).data;
   function edge(y) {
     let x=w-1;
@@ -185,7 +211,7 @@ function earWidth(ctx,p) {
   return widths.sort((a,b)=>a-b)[widths.length>>1];
 }
 
-test('idle, typing and pointer movement share the same stage-space pen across all four pets',()=>{
+test('idle, typing and pointer movement share the same stage-space pen across all five pets',()=>{
   for(const id of pets.keys()){
     const idle=Actions.idle(id,0).actors[0],mouse=Actions.mouse(id,0,{}).actors[0];
     const poses=[idle,{...idle,tap:3},mouse];

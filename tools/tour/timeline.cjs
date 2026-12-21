@@ -1,7 +1,7 @@
 'use strict';
 
 // Time is expressed in recorded frames. A complete handover takes 196.
-const fps=25, names=['边牧','德牧','西高地','兔子'];
+const fps=25, names=['边牧','德牧','西高地','好运兔'];
 const ease=x=>x*x*(3-2*x);
 const lerp=(a,b,f)=>a+(b-a)*ease(f);
 const recording=[], chapters=[];
@@ -68,7 +68,7 @@ take(13);
 point(972,487,20);
 state.click=1;take(5);state.click=1;take(7);
 state.icon=false;state.visible=false;
-state.caption='启动后，兔子会出现在屏幕右下角';
+state.caption='启动后，白博美会出现在屏幕右下角';
 take(75);
 state.caption='按住鼠标左键，拖动到喜欢的位置';
 point(1280,743,15);
@@ -99,11 +99,11 @@ take(81);
 
 for (const id of names.keys()) {
   const name=names[id];
-  chapter(id===0?'兔子退场 · 边牧上场':id===3?'兔子回到键盘前':name+'上场');
+  chapter(id===0?'博美退场 · 边牧上场':name+'上场');
   state.caption=id===0?'右键选择「切换角色」，让边牧接班':'切换角色  /  '+name;
   select(0,id);
-  state.caption=id===0?'兔子欠身让座，临走前再回头看一眼':
-    id===3?'兔子背手走来，抬爪请西高地让座':'';
+  state.caption=id===0?'博美眯眼回应，贴着地面滑走':
+    id===3?'好运兔背手走来，抬爪请西高地让座':'';
   // First tick is on the click. Leave every entry and exit at normal speed.
   take(195);
   state.caption='';

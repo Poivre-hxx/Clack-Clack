@@ -264,4 +264,4 @@ async function master(which) {
     if(!which.length||which.includes(kind+'_'+id))await bake(kind,id,clip);
 }
 if(require.main===module)master(process.argv.slice(2)).catch(error=>{console.error(error);process.exitCode=1;});
-module.exports={grade,cleanStride,register,dogDrawings,seatedDrawing,matchOutline,walks,orbits};
+module.exports={grade,cleanStride,register,dogDrawings,seatedDrawing,matchOutline,walks,orbits,grid,save};

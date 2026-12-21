@@ -1,7 +1,7 @@
 {
   "name": "di-di",
   "productName": "Di~~",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "private": true,
   "description": "键盘同步桌宠",
   "scripts": {
@@ -16,6 +16,7 @@
     "motion": "node tools/showcase.cjs",
     "portable": "node tools/portable.cjs",
     "windows": "powershell.exe -NoProfile -File desktop/build.ps1 -SmokeTest",
+    "mac": "node desktop/mac/build.cjs",
     "typing": "node tools/tour/typing.cjs",
     "walkthrough": "node tools/tour/capture.cjs && node tools/tour/movie.cjs"
   },

@@ -82,10 +82,11 @@ function workGif(file,bank,id,mode) {
 }
 // All isolated layers share one transparent stage and the same ground.
 function layerFrame(id,mode,t) {
-  if(mode==='walk') {
-    const pet=pets[id],sheet='walk_'+pet.id;
+  if(mode==='walk'||mode==='greet'||mode==='exit') {
+    const pet=pets[id],sheet=mode+'_'+pet.id;
     const cells=PetAtlas[sheet];
-    const frame=Math.floor(t*25+1e-7)%cells.length;
+    const fps=mode==='walk'?25:12.5;
+    const frame=Math.floor(t*fps+1e-7)%cells.length;
     return Choreography.pose(id,sheet,frame,Choreography.CENTER,pet.pivot,pet.walk/cells[frame][3]);
   }
   return Actions.demo(id,mode,t).actors[0];
@@ -95,33 +96,34 @@ async function layerGif(bank,id,mode) {
   const dir='dist/layers/'+name;
   fs.mkdirSync(dir,{recursive:true});
   const file=dir+'/'+mode+'.gif';
-  const duration=mode==='walk'?PetAtlas['walk_'+name].length/25:mode==='idle'?8.8:5.2;
+  const fps=mode==='typing'?50:mode==='greet'||mode==='exit'?12.5:25;
+  const duration=mode==='idle'?8.8:mode==='typing'||mode==='mouse'?5.2:PetAtlas[mode+'_'+name].length/fps;
   await gif(file,384,352,duration,(c,t)=>{
     c.clearRect(0,0,384,352);
     c.imageSmoothingQuality='medium';
     c.translate(-192,0);
     PetScene.cel(c,bank,layerFrame(id,mode,t));
-  },mode==='typing'?50:25);
+  },fps);
   if(mode==='mouse') {
     fs.mkdirSync('dist/hover',{recursive:true});
     fs.copyFileSync(file,'dist/hover/'+name+'-hover.gif');
   }
 }
 function crew(c,bank,t) {
-  c.fillStyle='#faf9f6'; c.fillRect(0,0,804,644);
+  c.fillStyle='#faf9f6'; c.fillRect(0,0,1208,644);
   for (let id=0;id<pets.length;id++) {
     const choice = (id+Math.floor(t/5.2))%3;
     const mode = ['typing','mouse','idle'][choice];
-    paintWork(c,bank,id,mode,t%5.2,(id%2)*404,Math.floor(id/2)*324,400);
+    paintWork(c,bank,id,mode,t%5.2,(id%3+(id>=3 ? .5 : 0))*404,Math.floor(id/3)*324,400);
   }
 }
 function stills(bank) {
-  const canvas = createCanvas(1196,474);
+  const canvas = createCanvas(1476,474);
   const c=canvas.getContext('2d');
   c.fillStyle='#fcf6e9'; c.fillRect(0,0,canvas.width,canvas.height);
   c.imageSmoothingQuality='medium';
   c.translate(0,8);c.scale(1.228,1.228);
-  const centers=[133,377,615,840];
+  const centers=[133,377,615,840,1070];
   for(const [id,x] of centers.entries()) {
     const actor=sit(id,x);
     PetScene.shadow(c,actor);
@@ -171,7 +173,7 @@ async function main(target) {
   if (!target || target==='work') {
     await workGif('typing.gif',bank,0,'typing');
     await workGif('mouse.gif',bank,1,'mouse');
-    await gif('art/crew.gif',804,644,15.6,(c,t)=>crew(c,bank,t),20);
+    await gif('art/crew.gif',1208,644,15.6,(c,t)=>crew(c,bank,t),20);
   }
   if (target==='pack') {
     for (const [id,pet] of pets.entries()) {
@@ -198,6 +200,7 @@ async function main(target) {
   if (target==='pack'||target==='layers'||target==='hover') {
     for (const id of pets.keys()) for (const mode of target==='hover'?['mouse']:['idle','typing','mouse','walk'])
       await layerGif(bank,id,mode);
+    if(target!=='hover')for(const mode of ['greet','exit'])await layerGif(bank,Choreography.POMERANIAN,mode);
   }
 }
 if (require.main===module) main(process.argv[2]).catch(err=>{console.error(err);process.exitCode=1;});

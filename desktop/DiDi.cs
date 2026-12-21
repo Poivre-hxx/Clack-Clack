@@ -9,13 +9,14 @@ using System.Windows.Input;
 using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
+using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 using Drawing = System.Drawing;
 
 [assembly: System.Reflection.AssemblyTitle("Di~~")]
 [assembly: System.Reflection.AssemblyProduct("Di~~")]
 [assembly: System.Reflection.AssemblyDescription("键盘同步桌宠")]
-[assembly: System.Reflection.AssemblyVersion("0.1.4.0")]
+[assembly: System.Reflection.AssemblyVersion("0.1.5.0")]
 
 namespace DiDi {
     // Only the optional keycap display identifies letters. Other keys are
@@ -143,6 +144,7 @@ namespace DiDi {
         private Forms.ContextMenuStrip menu;
         private Forms.ToolStripMenuItem pauseItem;
         private Forms.ToolStripMenuItem lettersItem;
+        private Forms.ToolStripMenuItem soundItem;
         private bool ready, closed;
 
         [STAThread]
@@ -199,7 +201,12 @@ namespace DiDi {
                 input.Reset();
                 ticker.Stop();
                 timeout.Stop();
-                if (tray!=null) { tray.Visible=false; tray.Dispose(); }
+                if (tray!=null) {
+                    var icon=tray.Icon;
+                    tray.Visible=false;
+                    tray.Dispose();
+                    if (icon!=null) icon.Dispose();
+                }
                 if (menu!=null) menu.Dispose();
                 view.Dispose();
             };
@@ -229,7 +236,8 @@ namespace DiDi {
             timeout.Start();
             try {
                 if (!File.Exists(page.LocalPath)) { Fail("请把 Di~~.html 和桌宠程序放在同一目录。",3); return; }
-                var env=await CoreWebView2Environment.CreateAsync(null,profile,null);
+                var options=new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required");
+                var env=await CoreWebView2Environment.CreateAsync(null,profile,options);
                 if (closed) return;
                 await view.EnsureCoreWebView2Async(env);
                 if (closed) return;
@@ -264,7 +272,16 @@ namespace DiDi {
                     CaptureDemo();
                     return;
                 }
-                if (test) { Send("{\"op\":\"test\"}"); return; }
+                if (test) {
+                    using (var icon=LoadTrayIcon()) {
+                        if (icon==null || icon.Size!=Forms.SystemInformation.SmallIconSize) {
+                            Fail("托盘图标尺寸不正确。",7);
+                            return;
+                        }
+                    }
+                    Send("{\"op\":\"test\"}");
+                    return;
+                }
                 timeout.Stop();
                 BuildTray();
                 ticker.Start();
@@ -285,13 +302,69 @@ namespace DiDi {
             }
         }
 
+        // Request the native small icon directly so Explorer gets the
+        // pixel-fitted eyelids and smile for the current Windows scale.
+        [DllImport("shell32.dll", CharSet=CharSet.Unicode)]
+        private static extern uint ExtractIconEx(string file, int index, IntPtr large, out IntPtr small, uint count);
+
+        [DllImport("user32.dll")]
+        private static extern bool DestroyIcon(IntPtr icon);
+
+        private static Drawing.Icon LoadTrayIcon() {
+            string file=Forms.Application.ExecutablePath;
+            IntPtr small;
+            if (ExtractIconEx(file,0,IntPtr.Zero,out small,1)!=1 || small==IntPtr.Zero)
+                return Drawing.Icon.ExtractAssociatedIcon(file);
+            try {
+                using (var icon=Drawing.Icon.FromHandle(small)) return (Drawing.Icon)icon.Clone();
+            } finally { DestroyIcon(small); }
+        }
+
+        private void AddStartupItem() {
+            const string runKey=@"Software\Microsoft\Windows\CurrentVersion\Run";
+            const string name="Di~~";
+            string command="\""+Forms.Application.ExecutablePath+"\"";
+            var item=new Forms.ToolStripMenuItem("开机启动");
+            menu.Items.Add(item);
+            menu.Opening+=delegate {
+                try {
+                    using (var key=Registry.CurrentUser.OpenSubKey(runKey)) {
+                        item.Checked=key!=null && string.Equals(key.GetValue(name) as string,
+                            command,StringComparison.OrdinalIgnoreCase);
+                    }
+                    item.Enabled=true;
+                    item.ToolTipText="";
+                } catch (Exception ex) {
+                    item.Checked=false;
+                    item.Enabled=false;
+                    item.ToolTipText="无法读取开机启动设置。\n"+ex.Message;
+                }
+            };
+            item.Click+=delegate {
+                bool enable=!item.Checked;
+                if (enable && MessageBox.Show(this,"要在每次登录 Windows 时自动启动 Di~~ 吗？",
+                    "Di~~ · 开机启动",MessageBoxButton.OKCancel,MessageBoxImage.Question,
+                    MessageBoxResult.Cancel)!=MessageBoxResult.OK) return;
+                try {
+                    using (var key=Registry.CurrentUser.CreateSubKey(runKey)) {
+                        if (enable) key.SetValue(name,command,RegistryValueKind.String);
+                        else key.DeleteValue(name,false);
+                    }
+                    item.Checked=enable;
+                } catch (Exception ex) {
+                    MessageBox.Show(this,"无法更改开机启动设置。\n"+ex.Message,"Di~~",
+                        MessageBoxButton.OK,MessageBoxImage.Warning);
+                }
+            };
+        }
+
         private void BuildTray() {
             menu=new Forms.ContextMenuStrip();
             var animals=new Forms.ToolStripMenuItem("切换角色");
-            string[] names={"边牧","德牧","西高地","兔子"};
+            string[] names={"边牧","德牧","西高地","好运兔","博美"};
             for (int i=0;i<names.Length;i++) {
                 int id=i;
-                var entry=new Forms.ToolStripMenuItem(names[i]) { Checked=i==names.Length-1 };
+                var entry=new Forms.ToolStripMenuItem(names[i]) { Checked=names[i]=="博美" };
                 entry.Click+=delegate {
                     foreach(Forms.ToolStripMenuItem other in animals.DropDownItems) other.Checked=other==entry;
                     if (pauseItem.Checked) pauseItem.PerformClick();
@@ -315,6 +388,12 @@ namespace DiDi {
                 if (!lettersItem.Checked) Send("{\"op\":\"hideLetters\"}");
             };
             menu.Items.Add(lettersItem);
+            soundItem=new Forms.ToolStripMenuItem("换班音效") { CheckOnClick=true, Checked=true };
+            soundItem.Click+=delegate {
+                input.Reset();
+                Send(soundItem.Checked?"{\"op\":\"mute\",\"value\":false}":"{\"op\":\"mute\",\"value\":true}");
+            };
+            menu.Items.Add(soundItem);
             var zoom=new Forms.ToolStripMenuItem("显示大小");
             foreach(int size in new int[]{352,496,640,800}) {
                 int requested=size;
@@ -330,13 +409,15 @@ namespace DiDi {
             menu.Items.Add(zoom);
             menu.Items.Add("回到右下角",null,delegate { Home(); });
             menu.Items.Add(new Forms.ToolStripSeparator());
+            // Scripted demo clicks must never change Windows startup settings.
+            if (!capturing) AddStartupItem();
             menu.Items.Add("退出 Di~~",null,delegate { Close(); });
             menu.Opening+=delegate { input.Reset(); };
             menu.Closed+=delegate { input.Reset(); };
             if (capturing) return;
             tray=new Forms.NotifyIcon {
                 Text="Di~~", ContextMenuStrip=menu,
-                Icon=Drawing.Icon.ExtractAssociatedIcon(Forms.Application.ExecutablePath),
+                Icon=LoadTrayIcon(),
                 Visible=true
             };
             tray.DoubleClick+=delegate { Home(); };
