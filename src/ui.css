@@ -57,7 +57,8 @@ h2{font-size:17px;margin:0}
 .actions-title{margin-top:26px}
 #pairing{font-size:13px;color:var(--muted);gap:6px}
 #partner{font-size:13px;font-weight:600;color:var(--ink);padding:3px;border:1px solid var(--rule);border-radius:7px;background:#fff}
-#actions button[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}
+#actions button[aria-pressed=true],#options button[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}
+#actions,#options{grid-template-columns:repeat(2,minmax(0,1fr))}
 .live-mode .transport :is(#replay,#progress,#stamp,#speed){display:none}
 .live-mode #stage{touch-action:none;cursor:crosshair}
 @media(max-width:1000px){

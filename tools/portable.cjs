@@ -1,26 +1,35 @@
 'use strict';
 // The portable edition runs offline from file://, including in the desktop host.
-const path=require('node:path'),fs=require('node:fs');
-process.chdir(path.join(__dirname,'..'));
-require('../src/atlas.js');
-const read=file=>fs.readFileSync(file,'utf8');
-const art=Object.fromEntries(Object.keys(PetAtlas).map(name=>
-  [name,'data:image/png;base64,'+fs.readFileSync('assets/frames/'+name+'.png').toString('base64')]));
-const sfxDir='assets/sfx';
-const audio=fs.existsSync(sfxDir) ? Object.fromEntries(
-  fs.readdirSync(sfxDir).filter(f=>f.endsWith('.mp3')).map(f=>
-    [f.slice(0,-4),'data:audio/mpeg;base64,'+fs.readFileSync(path.join(sfxDir,f)).toString('base64')])) : {};
-const html=read('index.html')
-  .replace('href="assets/icon.png"','href="data:image/png;base64,'+fs.readFileSync('assets/icon.png').toString('base64')+'"')
-  .replace(/<link rel="stylesheet" href="(src\/[^"]+)">/,(_,file)=>'<style>'+read(file)+'</style>')
-  .replace(/<script src="(src\/[^"]+)"><\/script>/g,(_,file)=>{
-    const inline=file==='src/atlas.js' ? 'globalThis.EmbeddedArt='+JSON.stringify(art)+';\n'
-      : file==='src/sound.js' ? 'globalThis.EmbeddedAudio='+JSON.stringify(audio)+';\n' : '';
-    return '<script>\n'+inline+read(file)+'\n</script>';
+// Bundles the Live2D-style split Rabbit PNG layers cleanly inline (~150 KB total!).
+const path = require('node:path'), fs = require('node:fs');
+process.chdir(path.join(__dirname, '..'));
+const read = file => fs.readFileSync(file, 'utf8');
+
+const rigDir = path.join('assets', 'rig', 'rabbit');
+const manifest = JSON.parse(read(path.join(rigDir, 'rig.json')));
+const allParts = [
+  ...Object.entries(manifest.layers),
+  ...Object.entries(manifest.armSheets || {}),
+  ...Object.entries(manifest.lowerSheets || {}),
+  ...Object.entries(manifest.deskClips || {})
+];
+const images = Object.fromEntries(allParts.map(([name, info]) => [
+  name,
+  'data:image/png;base64,' + fs.readFileSync(path.join(rigDir, info.file)).toString('base64')
+]));
+const embeddedRigScript = 'globalThis.EmbeddedRig=' + JSON.stringify({ manifest, images }) + ';\n';
+
+const html = read('index.html')
+  .replace('href="assets/icon.png"', 'href="data:image/png;base64,' + fs.readFileSync('assets/icon.png').toString('base64') + '"')
+  .replace(/<link rel="stylesheet" href="(src\/[^"]+)">/, (_, file) => '<style>\n' + read(file) + '\n</style>')
+  .replace(/<script src="(src\/[^"]+)"><\/script>/g, (_, file) => {
+    const prefix = file === 'src/layered-rig.js' ? embeddedRigScript : '';
+    return '<script>\n' + prefix + read(file) + '\n</script>';
   });
-if(require.main===module) {
-  fs.mkdirSync('dist',{recursive:true});
-  fs.writeFileSync('dist/Di~~.html',html);
-  console.log('dist/Di~~.html',Buffer.byteLength(html),'bytes');
+
+if (require.main === module) {
+  fs.mkdirSync('dist', { recursive: true });
+  fs.writeFileSync('dist/Di~~.html', html, 'utf8');
+  console.log('dist/Di~~.html', Buffer.byteLength(html), 'bytes');
 }
-module.exports={html};
+module.exports = { html };

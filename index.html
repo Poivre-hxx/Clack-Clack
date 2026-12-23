@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Di~~</title>
-  <meta name="description" content="键盘同步桌宠">
+  <meta name="description" content="键盘同步桌宠 · Live2D 分层好运兔">
   <link rel="icon" type="image/png" href="assets/icon.png">
   <link rel="stylesheet" href="src/ui.css">
   <script>
@@ -16,54 +16,39 @@
   <main>
     <header>
       <h1><span class="key-logo" aria-hidden="true"></span>Di~~</h1>
-      <span class="tagline">键盘同步桌宠</span>
+      <span class="tagline">Live2D 分层好运兔 · 键盘同步桌宠</span>
       <button class="live" id="live" role="switch" aria-checked="false">跟随键鼠<span></span></button>
     </header>
     <div class="studio">
       <section class="player" aria-label="播放窗口">
         <div class="stage">
-          <canvas id="stage" width="1536" height="864" tabindex="-1" aria-label="桌宠动画"></canvas>
+          <canvas id="stage" width="1536" height="864" tabindex="-1" aria-label="好运兔桌宠动画"></canvas>
           <div class="status"><span id="indicator"></span><span id="caption" aria-live="polite"></span></div>
-          <div id="issue" role="alert" hidden>动作资源未能完整载入，请检查文件是否齐全。</div>
+          <div id="issue" role="alert" hidden>分层原画资源未能完整载入，请检查文件是否齐全。</div>
         </div>
         <div class="transport">
           <button class="play" id="play" aria-label="暂停" title="暂停"><i></i></button>
-          <button class="replay" id="replay" title="重播" aria-label="重播">↻</button>
-          <input id="progress" type="range" min="0" max="1000" value="0" aria-label="播放进度">
-          <output id="stamp">0.0 / 8.8 s</output>
+          <button class="replay" id="replay" title="重置" aria-label="重置">↺</button>
           <button id="speed" title="切换播放速度" aria-label="播放速度">1×</button>
-          <button id="mute" title="关闭换班音效" aria-label="换班音效" aria-pressed="false">🔊</button>
-          <span id="hint" hidden>在页面内敲键，或在画面上移动鼠标</span>
+          <span id="hint" hidden>在页面内敲键，或在画面上移动/点击鼠标（眼睛和头会跟随光标）</span>
         </div>
       </section>
       <aside>
-        <div class="section-title"><h2>角色</h2></div>
-        <div id="members" class="grid" role="group" aria-label="选择角色"></div>
-        <div class="section-title actions-title">
-          <h2>动作</h2>
-          <label id="pairing">搭档<select id="partner" aria-label="换班搭档"></select></label>
-        </div>
+        <div class="section-title"><h2>动作演示</h2></div>
         <div class="grid" id="actions" role="group" aria-label="选择动作">
-          <button data-mode="enter">入场</button>
-          <button data-mode="walk">走路</button>
-          <button data-mode="leave">退场</button>
-          <button data-mode="idle">待机</button>
-          <button data-mode="typing">敲键盘</button>
-          <button data-mode="mouse">隔空控鼠</button>
+          <button data-mode="typing">敲键盘打字</button>
+          <button data-mode="mouse">划触控板</button>
+        </div>
+        <div class="section-title actions-title"><h2>显示设置</h2></div>
+        <div class="grid" id="options" role="group" aria-label="显示设置">
+          <button id="toggle-letters" aria-pressed="true">开启字符弹射</button>
         </div>
       </aside>
     </div>
   </main>
-  <script src="src/atlas.js"></script>
-  <script src="src/choreography.js"></script>
-  <script src="src/paws.js"></script>
-  <script src="src/gait.js"></script>
-  <script src="src/actions.js"></script>
   <script src="src/desk.js"></script>
-  <script src="src/hover.js"></script>
-  <script src="src/scene.js"></script>
-  <script src="src/sound.js"></script>
-  <script src="src/player.js"></script>
+  <script src="src/layered-rig.js"></script>
+  <script src="src/rabbit-engine.js"></script>
   <script src="src/app.js"></script>
 </body>
 </html>
