@@ -153,3 +153,63 @@ test('hybrid Live2D-head + Seedance-lower renders non-empty transparent frame in
     assert.ok(opaque > 20000);
   }
 });
+
+test('pomeranian rig supports rolling typing, real-time magnetic trackpad drift, same-direction gaze, 12x dizzy, and zero random smug', async () => {
+  const POM_DIR = path.join(__dirname, '..', 'assets', 'rig', 'pomeranian');
+  const pomManifest = JSON.parse(fs.readFileSync(path.join(POM_DIR, 'rig.json'), 'utf8'));
+  const pomBank = {};
+  for (const [name, info] of Object.entries(pomManifest.deskClips)) {
+    assert.ok(fs.existsSync(path.join(POM_DIR, info.file)), `missing pomeranian file ${info.file}`);
+    pomBank[name] = await loadImage(path.join(POM_DIR, info.file));
+  }
+
+  const e = new RabbitEngine(pomManifest, { live: true, petFacing: true });
+  // Idle starts OUTSIDE the laptop on the beige desk (onLaptop === 0), no random smug even after 25s
+  step(e, 25.0);
+  assert.equal(e.snapshot().pet.smug, 0, 'pomeranian must not trigger random smug expression');
+  assert.equal(e.snapshot().pet.onLaptop, 0, 'pomeranian should rest on beige desk outside laptop when idle');
+
+  // Mouse keeps Pomeranian planted in place on the desk (onLaptop === 0, driftX === 0) while head/eyes turn,
+  // with ZERO mouse-click VFX (no ripple ring, no laptop shake, no body squash)!
+  e.pointerMove(0, 0);
+  e.pointerMove(0.85, 0.25, { left: true, right: false, wheel: false });
+  step(e, 0.05);
+  const sClick = e.snapshot();
+  assert.equal(sClick.rings.length, 0, 'pomeranian must not spawn mouse-click ripple VFX');
+  assert.equal(sClick.pet.laptopPulse, 0, 'pomeranian mouse click must not pulse laptop');
+  assert.equal(sClick.pet.laptopShakeY, 0, 'pomeranian mouse click must not shake laptop');
+  assert.equal(sClick.pet.driftSquash, 0, 'pomeranian mouse click must not squash lower body');
+  step(e, 0.19);
+  const sMouse = e.snapshot();
+  assert.equal(sMouse.lowerMode, 'mouse');
+  assert.equal(sMouse.pet.onLaptop, 0, 'pomeranian stays planted on desk outside laptop during mouse');
+  assert.equal(sMouse.pet.driftX, 0, 'pomeranian body must not slide horizontally during mouse');
+  assert.equal(sMouse.pet.driftTilt, 0, 'pomeranian lower body must not rock during mouse');
+  assert.ok(sMouse.pet.gazeX > 0.5);
+
+  // Typing hops right onto the laptop keyboard (onLaptop -> 1) and rolls centered on the keyboard!
+  e.keyDown('KeyA', true);
+  step(e, 0.20);
+  const sType = e.snapshot();
+  assert.equal(sType.lowerMode, 'typing');
+  assert.ok(sType.pet.onLaptop >= 0.94, `expected hop onto laptop >= 0.94 when typing, got ${sType.pet.onLaptop}`);
+  assert.ok(sType.caps.length === 1 && sType.caps[0].label === 'A');
+
+  // Render all 4 Pomeranian states (idle, drift, rolling typing, 12x dizzy) non-empty transparent frames
+  const cv = createCanvas(Desk.WIDTH, Desk.HEIGHT);
+  const c = cv.getContext('2d');
+  for (const act of [
+    () => { e.reset(); },
+    () => { e.pointerMove(0, 0); e.pointerMove(0.8, -0.3, { left: true }); step(e, 0.18); },
+    () => { e.keyDown('KeyD', true); step(e, 0.10); },
+    () => { e.triggerFluster(2.0); step(e, 0.20); }
+  ]) {
+    act();
+    c.clearRect(0, 0, Desk.WIDTH, Desk.HEIGHT);
+    e.draw(c, pomBank, null);
+    const data = c.getImageData(0, 0, Desk.WIDTH, Desk.HEIGHT).data;
+    let opaque = 0;
+    for (let i = 3; i < data.length; i += 4) if (data[i] > 20) opaque++;
+    assert.ok(opaque > 20000);
+  }
+});

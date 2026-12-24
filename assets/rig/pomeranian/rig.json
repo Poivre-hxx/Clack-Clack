@@ -1,0 +1,84 @@
+{
+  "pet": "pomeranian",
+  "lockedBody": {
+    "x": 0.23046875,
+    "y": 0.3134765625,
+    "size": 0.57421875
+  },
+  "bodyEyes": {
+    "eyeL": {
+      "x": 0.4145,
+      "y": 0.3915,
+      "rx": 0.0391,
+      "ry": 0.0484
+    },
+    "eyeR": {
+      "x": 0.5817,
+      "y": 0.3909,
+      "rx": 0.0375,
+      "ry": 0.0469
+    }
+  },
+  "deskClips": {
+    "pom_empty_desk": {
+      "file": "pom_empty_desk.png",
+      "frameW": 480,
+      "frameH": 480,
+      "cols": 1,
+      "rows": 1,
+      "frames": 1,
+      "fps": 1
+    },
+    "pom_lid_front": {
+      "file": "pom_lid_front.png",
+      "frameW": 480,
+      "frameH": 480,
+      "cols": 1,
+      "rows": 1,
+      "frames": 1,
+      "fps": 1
+    },
+    "pom_behind_laptop": {
+      "file": "pom_behind_laptop.png",
+      "frameW": 480,
+      "frameH": 480,
+      "cols": 1,
+      "rows": 1,
+      "frames": 1,
+      "fps": 1
+    },
+    "pom_body": {
+      "file": "pom_body.png",
+      "frameW": 320,
+      "frameH": 320,
+      "cols": 1,
+      "rows": 1,
+      "frames": 1,
+      "fps": 1
+    },
+    "pom_dizzy_face": {
+      "file": "pom_dizzy_face.png",
+      "frameW": 320,
+      "frameH": 320,
+      "cols": 1,
+      "rows": 1,
+      "frames": 1,
+      "fps": 1
+    },
+    "pom_typing": {
+      "file": "pom_typing.png",
+      "frameW": 360,
+      "frameH": 360,
+      "cols": 8,
+      "rows": 6,
+      "frames": 48,
+      "fps": 12
+    }
+  },
+  "deskLandmarks": {
+    "letterOrigin": {
+      "x": 0.495,
+      "y": 0.755
+    }
+  }
+}

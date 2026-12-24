@@ -51,6 +51,7 @@
   class RabbitEngine {
     constructor(manifest, opts = {}) {
       this.manifest = manifest;
+      this.pet = manifest?.pet || 'rabbit';
       this.mode = opts.live ? 'live' : 'typing'; // 'live' | 'typing' | 'mouse'
       this.petFacing = opts.petFacing !== false;
       this.showDesk = !!opts.showDesk;
@@ -59,6 +60,21 @@
       this.paused = false;
       this.speed = 1;
       this.reset();
+    }
+
+    setManifest(manifest) {
+      if (!manifest) return;
+      this.manifest = manifest;
+      this.pet = manifest.pet || 'rabbit';
+      const keepMode = this.mode;
+      const keepLetters = this.showFloatingLetters;
+      const keepPaused = this.paused;
+      const keepSpeed = this.speed;
+      this.reset();
+      this.mode = keepMode;
+      this.showFloatingLetters = keepLetters;
+      this.paused = keepPaused;
+      this.speed = keepSpeed;
     }
 
     reset() {
@@ -79,7 +95,15 @@
         laptopShakeX: 0, vLaptopShakeX: 0,
         laptopShakeY: 0, vLaptopShakeY: 0,
         laptopShakeRot: 0, vLaptopShakeRot: 0,
-        laptopPulse: 0
+        laptopPulse: 0,
+        // Pomeranian desk-to-laptop hop (0 = resting on beige desk outside laptop, 1 = on laptop!)
+        // + tight realistic trackpad drift physics!
+        onLaptop: 0,
+        hopArc: 0,
+        driftX: 0, vDriftX: 0,
+        driftY: 0, vDriftY: 0,
+        driftTilt: 0,
+        driftSquash: 0, vDriftSquash: 0
       };
       this.beatToggle = 0;
 
@@ -310,7 +334,7 @@
       this.posture.vLaptopShakeRot += (this.beatToggle ? -1 : 1) * 0.38;
       this.posture.laptopPulse = 1.0;
 
-      if (this.t > this.smugUntil + 6.0 && this.t >= this.flusterUntil && this.rand() < 0.05) {
+      if (this.pet !== 'pomeranian' && this.t > this.smugUntil + 6.0 && this.t >= this.flusterUntil && this.rand() < 0.05) {
         this.smugUntil = this.t + 2.8 + this.rand() * 1.4;
       }
 
@@ -369,7 +393,7 @@
         if (wheel) this.mouse.wheelFlashUntil = this.t + 0.16;
 
         this.posture.trackpadSpeed = 1.45;
-        if (leftPressed || rightPressed) {
+        if ((leftPressed || rightPressed) && this.pet !== 'pomeranian') {
           this.posture.vLaptopShakeY += 26;
           this.posture.laptopPulse = Math.max(this.posture.laptopPulse, 0.45);
           this.spawnTrackpadClickVfx(rightPressed);
@@ -437,9 +461,9 @@
       this.mouseReach = smooth(this.mouseReach, mouseActive ? 1 : 0, mouseActive ? 16 : 12, dt);
       this.fluster = smooth(this.fluster, flusterActive ? 1 : 0, flusterActive ? 16 : 10, dt);
 
-      // 2. Drive Seedance 2.5 Sprite Sheet Playback (Typing 48f @ 12fps, Trackpad 40f @ 10fps)
+      // 2. Drive Seedance 2.5 Sprite Sheet Playback (Rabbit or Pomeranian rolling clip!)
       const clips = this.manifest.deskClips || {};
-      const typeMeta = clips.desk_typing || { frames: 48, fps: 12 };
+      const typeMeta = clips.desk_typing || clips.pom_roll_only || clips.pom_typing || { frames: 48, fps: 12 };
       const padMeta = clips.desk_trackpad || { frames: 40, fps: 10 };
 
       p.typingBoost = smooth(p.typingBoost, 0, 5.5, dt);
@@ -451,7 +475,6 @@
         const rate = typeMeta.fps * (1.0 + p.typingBoost * 0.55);
         p.typingFrame = (p.typingFrame + dt * rate) % typeMeta.frames;
       } else {
-        // Smoothly reset toward frame 0 when idle so the next keypress starts cleanly
         p.typingFrame = 0;
       }
 
@@ -459,6 +482,32 @@
         p.trackpadFrame = (p.trackpadFrame + dt * padMeta.fps * p.trackpadSpeed) % padMeta.frames;
       } else {
         p.trackpadFrame = 0;
+      }
+
+      // 2a. Pomeranian hop-on/off laptop ONLY for Typing (0 = standing on beige desk outside laptop, 1 = on keyboard!)
+      //     During Idle & Mouse: stays planted cleanly on the curved desk outside the laptop,
+      //     turning its cute puppy head + 豆豆眼 smoothly toward your mouse (ZERO body sliding!).
+      if (this.pet === 'pomeranian') {
+        const wantOnLaptop = typingActive ? 1 : 0;
+        const prevOn = p.onLaptop;
+        const hopRate = wantOnLaptop ? 7.0 : 5.8; // ~0.14s snappy cute hop onto keyboard, ~0.17s hop back to desk
+        if (wantOnLaptop) p.onLaptop = Math.min(1, p.onLaptop + dt * hopRate);
+        else p.onLaptop = Math.max(0, p.onLaptop - dt * hopRate);
+
+        p.hopArc = Math.sin(p.onLaptop * Math.PI);
+        if ((prevOn < 1 && p.onLaptop === 1) || (prevOn > 0 && p.onLaptop === 0)) {
+          p.vDriftSquash += 10.5;
+        }
+
+        // Lower body & paws stay 100% rock-solid planted on the desk during mouse movement (ZERO body rocking!)
+        p.driftX = 0; p.vDriftX = 0;
+        p.driftY = 0; p.vDriftY = 0;
+        p.driftTilt = 0;
+        stepSpring1D(p, 'driftSquash', 'vDriftSquash', 0, 380, 22, dt);
+        p.driftSquash = clamp(p.driftSquash, -0.20, 0.65);
+      } else {
+        p.onLaptop = 0; p.hopArc = 0;
+        p.driftX = 0; p.driftY = 0; p.driftTilt = 0; p.driftSquash = 0;
       }
 
       // 2b. Crisp damped spring micro-vibration & screen glow feedback on the laptop!
@@ -492,18 +541,22 @@
       }
       this.blink = smooth(this.blink, targetBlink, 32, dt);
 
-      // 5. Periodic mischievous "蔫儿坏" half-lidded smug expression (paused while flustered)
-      if (this.t >= this.nextSmug) {
-        const durations = [3.6, 4.4, 3.2, 4.6];
-        const gaps = [13.5, 18.0, 11.5, 16.0];
-        const dur = durations[this.smugIdx % durations.length];
-        const gap = gaps[this.smugIdx % gaps.length];
-        this.smugIdx++;
-        if (this.t > this.smugUntil && !flusterActive) this.smugUntil = this.t + dur;
-        this.nextSmug = this.t + dur + gap;
+      // 5. Periodic mischievous "蔫儿坏" half-lidded smug expression (Rabbit ONLY — Pomeranian stays pure!)
+      if (this.pet !== 'pomeranian') {
+        if (this.t >= this.nextSmug) {
+          const durations = [3.6, 4.4, 3.2, 4.6];
+          const gaps = [13.5, 18.0, 11.5, 16.0];
+          const dur = durations[this.smugIdx % durations.length];
+          const gap = gaps[this.smugIdx % gaps.length];
+          this.smugIdx++;
+          if (this.t > this.smugUntil && !flusterActive) this.smugUntil = this.t + dur;
+          this.nextSmug = this.t + dur + gap;
+        }
+        const wantSmug = (!flusterActive && this.t < this.smugUntil) ? 1 : 0;
+        this.smug = smooth(this.smug, wantSmug, wantSmug ? 12 : 14, dt);
+      } else {
+        this.smug = 0;
       }
-      const wantSmug = (!flusterActive && this.t < this.smugUntil) ? 1 : 0;
-      this.smug = smooth(this.smug, wantSmug, wantSmug ? 12 : 14, dt);
 
       // 6. Expire flashes, bubbles, rings, and sparkles
       for (const [code, until] of this.keyFlashes) {
@@ -519,6 +572,7 @@
       return this.lowerMode !== 'idle' ||
         this.fluster > 0.01 ||
         Math.abs(p.laptopShakeX) > 0.04 || Math.abs(p.laptopShakeY) > 0.04 || p.laptopPulse > 0.02 ||
+        p.onLaptop > 0.01 || Math.abs(p.driftX) > 0.08 || Math.abs(p.driftY) > 0.08 || Math.abs(p.driftSquash) > 0.01 ||
         this.heldKeys.size > 0 || this.keyFlashes.size > 0 ||
         this.bubbles.length > 0 || this.rings.length > 0 || this.sparkles.length > 0 ||
         (this.smug > 0.01 && this.smug < 0.99) ||
@@ -550,6 +604,12 @@
         laptopShakeY: p.laptopShakeY,
         laptopShakeRot: p.laptopShakeRot,
         laptopPulse: p.laptopPulse,
+        onLaptop: p.onLaptop,
+        hopArc: p.hopArc,
+        driftX: p.driftX,
+        driftY: p.driftY,
+        driftTilt: p.driftTilt,
+        driftSquash: p.driftSquash,
         petFacing: this.petFacing,
         elbowAngle: this.lowerMode === 'typing' ? -0.8 : 0, // Kept for desktop smoke-test compatibility
         time: this.t

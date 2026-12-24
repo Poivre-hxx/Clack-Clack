@@ -1,19 +1,17 @@
 (() => {
   'use strict';
 
-  // 3/4 Seedance 2.5 Desk Rabbit Renderer (with Matte Silver Bitten-Carrot Laptop + Curved Desk).
-  //   - Locked 3/4 Seedance 2.5 transparent sprite sequences:
-  //       * desk_idle     (480x480 crisp plate + subtle breathing + natural blink)
-  //       * desk_typing   (48 frames @ 360x360 — bouncy high-lift alternating paw typing on laptop)
-  //       * desk_trackpad (40 frames @ 360x360 — smooth near-paw gliding & tapping on trackpad)
-  //   - Exact per-frame eye & eyebrow tracking (manifest.deskEyeTracks):
-  //       * Maps user monitor cursor coordinates directly onto the rabbit's 3D laptop screen!
-  //       * Single-brow mischievous "蔫儿坏" half-lidded eyes (covers high innocent brows cleanly,
-  //         draws ONE sly lid locked 100% to each moving frame's eyes — ZERO double eyebrow,
-  //         ZERO floating/detached line — and keeps tracking your cursor while smug!)
-  //       * 12-switch "宕机手忙脚乱" spinning @ @ spiral eyes + bobbing blue anime sweat drop!
-  //   - Zero-ghost independent matte-silver laptop micro-vibration + subtle screen backlight pulse
-  //     on every keystroke via reusable offscreen canvas!
+  // Unified 3/4 Seedance 2.5 Desk Pet Renderer for BOTH:
+  //   1. 好运兔 (Rabbit): Seated at curved desk behind matte-silver +30deg bitten-carrot laptop,
+  //      on-keyboard typing (48f), trackpad gliding (40f), per-frame same-direction gaze tracking,
+  //      hand-drawn Seedream 5.5 browless cute smirk, 12x flustered @ @ spirals, and laptop shake.
+  //   2. 奶团博美 (Pomeranian): Perched directly ON TOP OF the exact same workstation laptop (工位 A)!
+  //      - Idle: Breathing, blinking, and same-direction eye + white-highlight dot gaze tracking.
+  //      - Typing: Flagship Seedance 2.5 rolling-on-keyboard loop (48f) + laptop micro-vibration.
+  //      - Mouse: Real-time Magnetic Trackpad Drift (entire snowball glides across the 3/4 laptop deck
+  //        with spring inertia tilt + Q-bounce click squash + true 3D front-lid occlusion!).
+  //      - Flustered (12x): Seedream 5.5 dizzy blush + wobbly tongue + dizzy cloud hairclip + live
+  //        spinning @ @ spiral eyes + 3 orbiting golden stars + sweat drop + whole-body dizzy wobble!
 
   const INK = '#440604';
   const EYE_INK = '#3c0806';
@@ -41,11 +39,11 @@
 
   function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
 
-  function drawSpiralEye(c, rx, ry, time, dir) {
+  function drawSpiralEye(c, rx, ry, time, dir, lineWidth = 2.6) {
     c.save();
     c.rotate(time * 9.5 * dir);
     c.strokeStyle = INK;
-    c.lineWidth = 2.6;
+    c.lineWidth = lineWidth;
     c.lineCap = 'round';
     c.beginPath();
     const turns = 2.1;
@@ -54,9 +52,9 @@
     for (let i = 0; i <= steps; i++) {
       const f = i / steps;
       const a = f * turns * Math.PI * 2;
-      const r = 1.4 + f * maxR;
+      const r = 1.2 + f * maxR;
       const x = Math.cos(a) * r;
-      const y = Math.sin(a) * r * 1.08;
+      const y = Math.sin(a) * r * 1.06;
       if (i === 0) c.moveTo(x, y);
       else c.lineTo(x, y);
     }
@@ -90,12 +88,80 @@
     c.restore();
   }
 
+  function drawOrbitStars(c, cx, cy, rx, ry, alpha, time) {
+    if (alpha <= 0.05) return;
+    c.save();
+    c.globalAlpha = Math.max(0, Math.min(1, alpha));
+    for (let k = 0; k < 3; k++) {
+      const a = time * 4.4 + (k * Math.PI * 2) / 3;
+      const sx = cx + Math.cos(a) * rx;
+      const sy = cy + Math.sin(a) * ry;
+      const depthScale = 0.78 + 0.30 * (Math.sin(a) * 0.5 + 0.5);
+      const rOuter = 7.2 * depthScale;
+      const rInner = 3.1 * depthScale;
+      c.save();
+      c.translate(sx, sy);
+      c.rotate(time * 3.0 + k);
+      c.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const ang = (i * Math.PI) / 4;
+        const rad = i % 2 === 0 ? rOuter : rInner;
+        const px = Math.cos(ang) * rad;
+        const py = Math.sin(ang) * rad;
+        if (i === 0) c.moveTo(px, py);
+        else c.lineTo(px, py);
+      }
+      c.closePath();
+      c.fillStyle = k === 1 ? '#fff4b8' : '#ffd85a';
+      c.fill();
+      c.strokeStyle = INK;
+      c.lineWidth = 1.8;
+      c.lineJoin = 'round';
+      c.stroke();
+      c.restore();
+    }
+    c.restore();
+  }
+
   function drawClipFrame(c, img, meta, frameIdx, dx, dy, size) {
     const f = ((Math.floor(frameIdx) % meta.frames) + meta.frames) % meta.frames;
     const sx = (f % meta.cols) * meta.frameW;
     const sy = Math.floor(f / meta.cols) * meta.frameH;
     c.drawImage(img, sx, sy, meta.frameW, meta.frameH, dx, dy, size, size);
   }
+
+  function drawLaptopShakenFrame(c, bank, lidImg, behindImg, drawBaseFn, size, dx, dy, shakeX, shakeY, shakeRot) {
+    const sc = ensureScratch(c, size);
+    if (!sc) {
+      drawBaseFn(c, dx, dy, size);
+      return;
+    }
+    sc.clearRect(0, 0, size, size);
+    sc.globalCompositeOperation = 'source-over';
+    drawBaseFn(sc, 0, 0, size);
+
+    sc.globalCompositeOperation = 'destination-out';
+    sc.drawImage(lidImg, 0, 0, size, size);
+
+    if (behindImg) {
+      sc.globalCompositeOperation = 'destination-over';
+      sc.drawImage(behindImg, 0, 0, size, size);
+    }
+
+    sc.globalCompositeOperation = 'source-over';
+    const hx = size * 0.43;
+    const hy = size * 0.84;
+    sc.save();
+    sc.translate(hx + shakeX, hy + shakeY);
+    sc.rotate(shakeRot);
+    sc.translate(-hx, -hy);
+    sc.drawImage(lidImg, 0, 0, size, size);
+    sc.restore();
+
+    c.drawImage(scratchCanvas, dx, dy, size, size);
+  }
+
+  // ==================== RABBIT (好运兔) ====================
 
   function getFrameEyeTrack(manifest, lowerMode, pose) {
     const tracks = manifest.deskEyeTracks;
@@ -116,31 +182,23 @@
     return tracks.idle?.[0] || null;
   }
 
-  function drawTrackedEyesAndExpressions(c, bank, manifest, pose, dx, dy, size) {
+  function drawRabbitExpressions(c, bank, manifest, pose, dx, dy, size) {
     const lowerMode = pose.lowerMode || 'idle';
     const track = getFrameEyeTrack(manifest, lowerMode, pose);
     const lm = manifest.deskLandmarks;
     if (!track || !lm) return;
-
-    // Respect organic blinks baked inside the Seedance 2.5 typing/trackpad clips (never overlap!)
     if (track.blink) return;
 
     const blink = pose.blink || 0;
-    const smug = (pose.smug || 0) > 0.38; // Crisp 2D cel snap — ZERO awkward floating bar sliding down forehead!
+    const smug = (pose.smug || 0) > 0.38;
     const fluster = Math.max(0, Math.min(1, pose.fluster || 0));
     const time = pose.time || 0;
 
-    // Map user's real monitor cursor onto the rabbit's eyes using intuitive same-direction gaze:
-    //   - Pointer UP    (gazeY = -1) -> eyes look UP
-    //   - Pointer DOWN  (gazeY = +1) -> eyes look DOWN
-    //   - Pointer RIGHT (gazeX = +1) -> eyes look RIGHT
-    //   - Pointer LEFT  (gazeX = -1) -> eyes look LEFT
     const rawGx = clamp(pose.gazeX || 0, -1, 1);
     const rawGy = clamp(pose.gazeY || 0, -1, 1);
     const gazeDx = rawGx * 3.1;
     const gazeDy = rawGy * 2.9;
 
-    // Exact per-frame head translation relative to idle[0] (locks overlays 100% to bouncing head!)
     const idleTrack = manifest.deskEyeTracks?.idle?.[0];
     let headShiftX = 0, headShiftY = 0;
     if (idleTrack && idleTrack.L && idleTrack.R && track.L && track.R && !track.L.blink && !track.R.blink) {
@@ -149,11 +207,10 @@
     }
 
     const eyes = [
-      { key: 'L', dir: 1,  e: track.L, fill: PATCH_CREAM, browFill: SKIN_PEACH, slant: 1 },
-      { key: 'R', dir: -1, e: track.R, fill: SKIN_PEACH,  browFill: SKIN_PEACH, slant: -1 }
+      { key: 'L', dir: 1,  e: track.L, fill: PATCH_CREAM },
+      { key: 'R', dir: -1, e: track.R, fill: SKIN_PEACH }
     ];
 
-    // 1. Flustered ("12x 宕机手忙脚乱"): spinning @ @ spirals locked to exact frame eyes + bobbing sweat drop
     if (fluster > 0.35) {
       for (const item of eyes) {
         if (!item.e || item.e.blink) continue;
@@ -176,7 +233,6 @@
       return;
     }
 
-    // 2. Idle-only natural blink (locked cleanly over exact idle eye coordinates)
     if (lowerMode === 'idle' && blink > 0.58) {
       for (const item of eyes) {
         if (!item.e || item.e.blink) continue;
@@ -202,16 +258,12 @@
       return;
     }
 
-    // 3. Cute Hand-Drawn Seedream 5.5 Mischievous Smirk ("可爱蔫儿坏坏笑" — sly brows + half-lidded eyes + :3 smirk!)
-    //    Locked frame-by-frame to her moving head via (headShiftX, headShiftY) -> ZERO double eyebrow, ZERO drift!
     if (smug && bank.desk_smug_face) {
       c.drawImage(bank.desk_smug_face, dx + headShiftX, dy + headShiftY, size, size);
       return;
     }
 
-    // 4. Normal Intuitive Same-Direction Gaze-Tracking Eyes across Idle / Typing / Trackpad!
-    const hasGaze = Math.abs(gazeDx) > 0.12 || Math.abs(gazeDy) > 0.12;
-    if (!hasGaze) return;
+    if (Math.abs(gazeDx) <= 0.12 && Math.abs(gazeDy) <= 0.12) return;
 
     for (const item of eyes) {
       if (!item.e || item.e.blink) continue;
@@ -219,21 +271,15 @@
       const ey = dy + item.e.y * size;
       const rx = item.e.rx * size;
       const ry = item.e.ry * size;
-
-      // Erase static baked-in dark oval eye cleanly using exact surrounding flat color (cream patch / peach skin)
       c.save();
       c.translate(ex, ey);
       c.fillStyle = item.fill;
       c.beginPath();
       c.ellipse(0, 0, rx * 1.24 + 1.2, ry * 1.18 + 1.2, 0, 0, Math.PI * 2);
       c.fill();
-
-      // Clamp eye movement slightly tighter on left eye so it stays gracefully inside the cream eye-patch circle
       const maxX = item.key === 'L' ? 2.7 : 3.2;
-      const maxY = 2.8;
       const ox = clamp(gazeDx, -maxX, maxX);
-      const oy = clamp(gazeDy, -maxY, maxY);
-
+      const oy = clamp(gazeDy, -2.8, 2.8);
       c.fillStyle = EYE_INK;
       c.beginPath();
       c.ellipse(ox, oy, rx * 1.02, ry * 1.02, 0, 0, Math.PI * 2);
@@ -242,20 +288,9 @@
     }
   }
 
-  function drawBaseSprite(c, bank, clips, lowerMode, pose, dx, dy, size) {
-    if (lowerMode === 'typing' || lowerMode === 'flustered') {
-      drawClipFrame(c, bank.desk_typing, clips.desk_typing, pose.typingFrame || 0, dx, dy, size);
-    } else if (lowerMode === 'mouse') {
-      drawClipFrame(c, bank.desk_trackpad, clips.desk_trackpad, pose.trackpadFrame || 0, dx, dy, size);
-    } else {
-      c.drawImage(bank.desk_idle, dx, dy, size, size);
-    }
-  }
-
-  function drawRabbit(c, bank, manifest, pose) {
+  function drawRabbitDesk(c, bank, manifest, pose) {
     const clips = manifest.deskClips;
-    const hasDeskClips = !!(clips && bank.desk_idle && bank.desk_typing && bank.desk_trackpad);
-    if (!hasDeskClips) return;
+    if (!clips || !bank.desk_idle || !bank.desk_typing || !bank.desk_trackpad) return;
 
     const lowerMode = pose.lowerMode || 'idle';
     const breath = pose.breath || 0;
@@ -265,76 +300,273 @@
     const shakeX = pose.laptopShakeX || 0;
     const shakeY = pose.laptopShakeY || 0;
     const shakeRot = pose.laptopShakeRot || 0;
-    const laptopPulse = pose.laptopPulse || 0;
     const hasLaptopFeedback = !!(
       bank.desk_laptop && bank.desk_behind_laptop &&
-      (Math.abs(shakeX) > 0.04 || Math.abs(shakeY) > 0.04 || Math.abs(shakeRot) > 0.0004 || laptopPulse > 0.04)
+      (Math.abs(shakeX) > 0.04 || Math.abs(shakeY) > 0.04 || Math.abs(shakeRot) > 0.0004)
     );
 
-    // Fit cleanly inside the 768x432 stage with breathing room around tall ear & curved desk
     const size = 416;
     const cx = pose.x ?? 384;
-    const baseBottom = 424;
     const dx = Math.round(cx - size * 0.5);
-    const dy = Math.round(baseBottom - size);
+    const dy = Math.round(424 - size);
 
-    // 1. Soft grounded contact shadow right beneath the curved desk edge
     Desk.ellipse(c, cx - 8, dy + size * 0.944, size * 0.36, 9.5, 'rgba(48, 34, 28, 0.13)');
 
-    // 2. Draw active Seedance 2.5 transparent sprite frame (with zero-ghost independent laptop vibration!)
     c.save();
     const flusterShakeX = fluster > 0.05 ? Math.sin(time * 34) * 2.4 * fluster : 0;
     const pivotX = cx;
     const pivotY = dy + size * 0.90;
     c.translate(pivotX + flusterShakeX, pivotY);
-
     if (lowerMode === 'idle') {
-      const sy = 1 + breath * 0.0055;
-      const sx = 1 - breath * 0.0025;
-      c.scale(sx, sy);
+      c.scale(1 - breath * 0.0025, 1 + breath * 0.0055);
     }
     c.translate(-pivotX, -pivotY);
 
-    if (hasLaptopFeedback) {
-      const sc = ensureScratch(c, size);
-      if (sc) {
-        sc.clearRect(0, 0, size, size);
-        sc.globalCompositeOperation = 'source-over';
-        drawBaseSprite(sc, bank, clips, lowerMode, pose, 0, 0, size);
-
-        // Punch out stationary laptop silhouette (excludes paws!)
-        sc.globalCompositeOperation = 'destination-out';
-        sc.drawImage(bank.desk_laptop, 0, 0, size, size);
-
-        // Restore exact warm-beige curved desk surface behind the punched-out laptop footprint
-        sc.globalCompositeOperation = 'destination-over';
-        sc.drawImage(bank.desk_behind_laptop, 0, 0, size, size);
-
-        // Draw vibrating matte-silver bitten-carrot laptop on top around its hinge pivot!
-        // (Zero hazy alpha cloud, zero pale top-bezel stroke — keeps #440604 outline 100% solid!)
-        sc.globalCompositeOperation = 'source-over';
-        const hx = size * 0.43;
-        const hy = size * 0.84;
-        sc.save();
-        sc.translate(hx + shakeX, hy + shakeY);
-        sc.rotate(shakeRot);
-        sc.translate(-hx, -hy);
-        sc.drawImage(bank.desk_laptop, 0, 0, size, size);
-        sc.restore();
-
-        c.drawImage(scratchCanvas, dx, dy, size, size);
+    const drawBase = (ctx, bx, by, s) => {
+      if (lowerMode === 'typing' || lowerMode === 'flustered') {
+        drawClipFrame(ctx, bank.desk_typing, clips.desk_typing, pose.typingFrame || 0, bx, by, s);
+      } else if (lowerMode === 'mouse') {
+        drawClipFrame(ctx, bank.desk_trackpad, clips.desk_trackpad, pose.trackpadFrame || 0, bx, by, s);
       } else {
-        drawBaseSprite(c, bank, clips, lowerMode, pose, dx, dy, size);
+        ctx.drawImage(bank.desk_idle, bx, by, s, s);
       }
+    };
+
+    if (hasLaptopFeedback) {
+      drawLaptopShakenFrame(c, bank, bank.desk_laptop, bank.desk_behind_laptop, drawBase, size, dx, dy, shakeX, shakeY, shakeRot);
     } else {
-      drawBaseSprite(c, bank, clips, lowerMode, pose, dx, dy, size);
+      drawBase(c, dx, dy, size);
     }
 
-    // 3. Per-frame locked intuitive gaze-tracking eyes + Seedream 5.5 cute smug smirk + "@ @" flustered spirals!
-    drawTrackedEyesAndExpressions(c, bank, manifest, pose, dx, dy, size);
+    drawRabbitExpressions(c, bank, manifest, pose, dx, dy, size);
+    c.restore();
+  }
+
+  // ==================== POMERANIAN (奶团博美) ====================
+
+  function drawPomeranianEyes(c, bank, manifest, pose, bx, by, bs) {
+    const be = manifest.bodyEyes;
+    if (!be) return;
+    const blink = pose.blink || 0;
+    const lowerMode = pose.lowerMode || 'idle';
+    // Tight, natural, subtle head-turn & 豆豆眼 range (±1.8px X, ±1.4px Y — super cute, never wanders!)
+    const rawGx = clamp(pose.gazeX || 0, -1, 1);
+    const rawGy = clamp(pose.gazeY || 0, -1, 1);
+    const gazeDx = rawGx * 1.8;
+    const gazeDy = rawGy * 1.4;
+    const noseDx = gazeDx * 0.72;
+    const noseDy = gazeDy * 0.65;
+
+    const eyes = [be.eyeL, be.eyeR];
+
+    // Shift nose + pink tongue slightly alongside 豆豆眼 on pure #ffffff fur so the whole head turns naturally!
+    if (bank.pom_body && (Math.abs(noseDx) > 0.08 || Math.abs(noseDy) > 0.08)) {
+      const bw = bank.pom_body.width, bh = bank.pom_body.height;
+      const sx = Math.round(bw * 0.442), sy = Math.round(bh * 0.408);
+      const sw = Math.round(bw * 0.136), sh = Math.round(bh * 0.088);
+      c.save();
+      c.fillStyle = '#ffffff';
+      c.fillRect(bx + 0.440 * bs, by + 0.406 * bs, 0.140 * bs, 0.092 * bs);
+      c.drawImage(
+        bank.pom_body,
+        sx, sy, sw, sh,
+        bx + 0.442 * bs + noseDx, by + 0.408 * bs + noseDy, 0.136 * bs, 0.088 * bs
+      );
+      c.restore();
+    }
+
+    // Natural blink in idle / mouse
+    if ((lowerMode === 'idle' || lowerMode === 'mouse') && blink > 0.58) {
+      for (const e of eyes) {
+        const ex = bx + e.x * bs;
+        const ey = by + e.y * bs;
+        const rx = e.rx * bs;
+        const ry = e.ry * bs;
+        c.save();
+        c.translate(ex, ey);
+        c.fillStyle = '#ffffff';
+        c.beginPath();
+        c.ellipse(0, 0, rx * 1.38 + 1.6, ry * 1.32 + 1.6, 0, 0, Math.PI * 2);
+        c.fill();
+        c.strokeStyle = INK;
+        c.lineWidth = 2.4;
+        c.lineCap = 'round';
+        c.beginPath();
+        c.moveTo(gazeDx - rx * 0.85, gazeDy + ry * 0.05);
+        c.quadraticCurveTo(gazeDx, gazeDy - ry * 0.45, gazeDx + rx * 0.85, gazeDy + ry * 0.05);
+        c.stroke();
+        c.restore();
+      }
+      return;
+    }
+
+    // ALWAYS draw cute pure solid dark-brown "豆豆眼" (compact round beady dots, NO white highlight dot!)
+    for (const e of eyes) {
+      const ex = bx + e.x * bs;
+      const ey = by + e.y * bs;
+      const rx = e.rx * bs;
+      const ry = e.ry * bs;
+      const dotR = Math.max(3.5, (rx + ry) * 0.34);
+      c.save();
+      c.translate(ex, ey);
+      // Erase static baked-in white-dot eyes cleanly with pure white fur (#ffffff)
+      c.fillStyle = '#ffffff';
+      c.beginPath();
+      c.ellipse(0, 0, rx * 1.38 + 1.6, ry * 1.32 + 1.6, 0, 0, Math.PI * 2);
+      c.fill();
+
+      // Pure cute solid dark-brown 豆豆眼 smoothly turning with head!
+      c.fillStyle = EYE_INK;
+      c.beginPath();
+      c.arc(gazeDx, gazeDy, dotR, 0, Math.PI * 2);
+      c.fill();
+      c.restore();
+    }
+  }
+
+  function drawPomeranianDesk(c, bank, manifest, pose) {
+    const clips = manifest.deskClips;
+    if (!clips || !bank.pom_empty_desk || !bank.pom_body || !bank.pom_typing || !bank.pom_lid_front) return;
+
+    const lowerMode = pose.lowerMode || 'idle';
+    const breath = pose.breath || 0;
+    const fluster = Math.max(0, Math.min(1, pose.fluster || 0));
+    const time = pose.time || 0;
+    const onLaptop = clamp(pose.onLaptop || 0, 0, 1);
+    const hopArc = pose.hopArc || 0;
+
+    const shakeX = pose.laptopShakeX || 0;
+    const shakeY = pose.laptopShakeY || 0;
+    const shakeRot = pose.laptopShakeRot || 0;
+    const hasLaptopFeedback = Math.abs(shakeX) > 0.04 || Math.abs(shakeY) > 0.04 || Math.abs(shakeRot) > 0.0004;
+
+    const size = 416;
+    const cx = pose.x ?? 384;
+    const dx = Math.round(cx - size * 0.5);
+    const dy = Math.round(424 - size);
+
+    // 1. Grounded shadow beneath curved desk (100% aligned with Rabbit's workstation!)
+    Desk.ellipse(c, cx - 8, dy + size * 0.944, size * 0.36, 9.5, 'rgba(48, 34, 28, 0.13)');
+
+    // 2. Typing mode ONCE LANDED ON LAPTOP (onLaptop >= 0.94):
+    //    Draws native +30% Seedance 2.5 rolling-on-keyboard clip DIRECTLY at 1.0x!
+    //    (ZERO artificial upscaling, ZERO behind-lid fill, ZERO vertical lines, ZERO sawtooth!)
+    if (lowerMode === 'typing' && onLaptop >= 0.94) {
+      const drawRolling = (ctx, bx, by, s) => {
+        drawClipFrame(ctx, bank.pom_typing, clips.pom_typing, pose.typingFrame || 0, bx, by, s);
+      };
+      if (hasLaptopFeedback) {
+        drawLaptopShakenFrame(c, bank, bank.pom_lid_front, bank.pom_behind_laptop, drawRolling, size, dx, dy, shakeX, shakeY, shakeRot);
+      } else {
+        drawRolling(c, dx, dy, size);
+      }
+      return;
+    }
+
+    // 3. Idle & Mouse (planted firmly on warm-beige desk beside laptop — ZERO lower-body motion!),
+    //    Hop-in / Hop-out onto keyboard, and 12x Dizzy:
+    c.save();
+    const drawEmptyDesk = (ctx, bx, by, s) => ctx.drawImage(bank.pom_empty_desk, bx, by, s, s);
+    if (hasLaptopFeedback) {
+      drawLaptopShakenFrame(c, bank, bank.pom_lid_front, bank.pom_behind_laptop, drawEmptyDesk, size, dx, dy, shakeX, shakeY, shakeRot);
+    } else {
+      drawEmptyDesk(c, dx, dy, size);
+    }
+
+    // Native +30% lockedBody (588/1024) matches pom_typing.png pixel-for-pixel at 1.0x!
+    const lb = manifest.lockedBody || { x: 236 / 1024, y: 321 / 1024, size: 588 / 1024 };
+    const bs = lb.size * size;
+    const pawBaseX = dx + (lb.x + lb.size * 0.50) * size;
+    const pawBaseY = dy + (lb.y + lb.size * 0.855) * size;
+
+    const smoothOn = onLaptop * onLaptop * (3 - 2 * onLaptop);
+    const deskOffX = (1 - smoothOn) * 86;
+    const deskOffY = (1 - smoothOn) * 18;
+    const hopLiftY = -hopArc * 28;
+
+    const driftSquash = pose.driftSquash || 0;
+    const dizzyWobbleX = fluster > 0.05 ? Math.sin(time * 16) * 5.0 * fluster : 0;
+    const dizzyWobbleRot = fluster > 0.05 ? Math.sin(time * 11) * 0.12 * fluster : 0;
+
+    const groundPawX = pawBaseX + deskOffX + dizzyWobbleX;
+    const groundPawY = pawBaseY + deskOffY;
+    const bx = groundPawX - bs * 0.50;
+    const by = groundPawY - bs * 0.855 + hopLiftY;
+
+    // Grounded contact shadow right under its paws
+    const shadowScale = Math.max(0.55, 1 - hopArc * 0.35);
+    Desk.ellipse(c, groundPawX - bs * 0.01, groundPawY - 1, bs * 0.25 * shadowScale, 6.2 * shadowScale, 'rgba(55, 42, 36, 0.15)');
+
+    const anchorX = bx + bs * 0.50;
+    const anchorY = by + bs * 0.855;
+    c.save();
+    c.translate(anchorX, anchorY);
+    if (dizzyWobbleRot) c.rotate(dizzyWobbleRot);
+    // Keep lower body & paws 100% steady during mouse movement (subtle breathing in Idle only!)
+    const breathSy = (lowerMode === 'idle' && onLaptop === 0) ? (1 + breath * 0.008) : 1;
+    const breathSx = (lowerMode === 'idle' && onLaptop === 0) ? (1 - breath * 0.004) : 1;
+    const hopStretchY = 1 + hopArc * 0.08;
+    const hopStretchX = 1 - hopArc * 0.06;
+    const sx = breathSx * hopStretchX * (1 + driftSquash * 0.08);
+    const sy = breathSy * hopStretchY * (1 - driftSquash * 0.09);
+    c.scale(sx, sy);
+    c.translate(-anchorX, -anchorY);
+
+    c.drawImage(bank.pom_body, bx, by, bs, bs);
+
+    if (fluster > 0.35 && bank.pom_dizzy_face) {
+      c.drawImage(bank.pom_dizzy_face, bx, by, bs, bs);
+      const be = manifest.bodyEyes;
+      if (be) {
+        for (const [e, dir] of [[be.eyeL, 1], [be.eyeR, -1]]) {
+          const ex = bx + e.x * bs;
+          const ey = by + e.y * bs;
+          const rx = e.rx * bs;
+          const ry = e.ry * bs;
+          c.save();
+          c.translate(ex, ey);
+          c.fillStyle = '#ffffff';
+          c.beginPath();
+          c.ellipse(0, 0, rx * 1.45, ry * 1.45, 0, 0, Math.PI * 2);
+          c.fill();
+          drawSpiralEye(c, rx * 0.92, ry * 0.92, time, dir, 2.4);
+          c.restore();
+        }
+      }
+      drawSweatDrop(c, bx + bs * 0.80, by + bs * 0.24, 0.92, fluster, time);
+    } else {
+      drawPomeranianEyes(c, bank, manifest, pose, bx, by, bs);
+    }
+    c.restore();
+
+    if (fluster > 0.35) {
+      drawOrbitStars(c, bx + bs * 0.50, by + bs * 0.04, bs * 0.27, 9.5, fluster, time);
+    }
+
+    // Plane C: Smooth anti-aliased matte-silver laptop lid IN FRONT for true 3D occlusion!
+    if (hasLaptopFeedback) {
+      const hx = dx + size * 0.43;
+      const hy = dy + size * 0.84;
+      c.save();
+      c.translate(hx + shakeX, hy + shakeY);
+      c.rotate(shakeRot);
+      c.translate(-hx, -hy);
+      c.drawImage(bank.pom_lid_front, dx, dy, size, size);
+      c.restore();
+    } else {
+      c.drawImage(bank.pom_lid_front, dx, dy, size, size);
+    }
 
     c.restore();
   }
 
-  globalThis.LayeredRig = { drawRabbit };
+  function drawRabbit(c, bank, manifest, pose) {
+    if (manifest && manifest.pet === 'pomeranian') {
+      drawPomeranianDesk(c, bank, manifest, pose);
+    } else {
+      drawRabbitDesk(c, bank, manifest, pose);
+    }
+  }
+
+  globalThis.LayeredRig = { drawRabbit, drawPomeranian: drawPomeranianDesk };
 })();

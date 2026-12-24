@@ -6,14 +6,28 @@
   const native = document.documentElement.classList.contains('desktop') ? (mac || window.chrome.webview) : null;
   const canvas = $('stage');
   let c = canvas.getContext('2d');
-  const names = { typing: '高抬拍键盘', mouse: '划触控板', live: '跟随键鼠' };
+  const PET_NAMES = { rabbit: '好运兔', pomeranian: '奶团博美' };
+  const MODE_NAMES = {
+    rabbit: { typing: '拍键盘打字', mouse: '划触控板', live: '跟随键鼠' },
+    pomeranian: { typing: '键盘打滚', mouse: '原地歪头看', live: '跟随键鼠' }
+  };
 
-  let engine, bank;
+  let engine, bank, rigs, currentPet = 'rabbit';
   let previous = performance.now();
   let lastPaint = 0;
   let lastDemo = 'typing';
   let lastStatus = '';
   let forceNextPaint = true;
+
+  function selectPet(petId) {
+    if (!rigs || !rigs[petId] || petId === currentPet) return;
+    currentPet = petId;
+    bank = rigs[petId].images;
+    engine.setManifest(rigs[petId].manifest);
+    if (!native) refreshWebUI();
+    forceNextPaint = true;
+    paint();
+  }
 
   function paint() {
     if (!engine || !bank) return;
@@ -27,8 +41,13 @@
 
   function updateStatus() {
     const live = engine.mode === 'live';
-    const state = engine.paused ? '暂停' : (live ? (engine.lowerMode === 'flustered' ? '宕机手忙脚乱' : engine.lowerMode === 'mouse' ? '划触控板' : engine.lowerMode === 'typing' ? '拍键盘打字' : '呆萌待机') : names[engine.mode]);
-    const label = '好运兔 · ' + state;
+    const isPom = currentPet === 'pomeranian';
+    const state = engine.paused ? '暂停' : (live ? (
+      engine.lowerMode === 'flustered' ? (isPom ? '转晕啦' : '宕机手忙脚乱') :
+      engine.lowerMode === 'mouse' ? (isPom ? '原地歪头看' : '划触控板') :
+      engine.lowerMode === 'typing' ? (isPom ? '键盘打滚' : '拍键盘打字') : '呆萌待机'
+    ) : MODE_NAMES[currentPet][engine.mode]);
+    const label = PET_NAMES[currentPet] + ' · ' + state;
     if (lastStatus !== label) {
       $('caption').textContent = label;
       lastStatus = label;
@@ -43,8 +62,16 @@
     document.body.classList.toggle('live-mode', live);
     $('live').setAttribute('aria-checked', live);
     $('hint').hidden = !live;
+    const petsEl = $('pets');
+    if (petsEl) {
+      for (const button of petsEl.children) {
+        button.setAttribute('aria-pressed', button.dataset.pet === currentPet);
+      }
+    }
     for (const button of $('actions').children) {
       button.setAttribute('aria-pressed', button.dataset.mode === engine.mode);
+      if (button.dataset.mode === 'typing') button.textContent = currentPet === 'pomeranian' ? '键盘打滚' : '敲键盘打字';
+      if (button.dataset.mode === 'mouse') button.textContent = currentPet === 'pomeranian' ? '原地歪头看' : '划触控板';
     }
     $('speed').textContent = engine.speed + '×';
     const letterBtn = $('toggle-letters');
@@ -102,6 +129,14 @@
       refreshWebUI();
       forceNextPaint = true;
     });
+    const petsEl = $('pets');
+    if (petsEl) {
+      petsEl.addEventListener('click', e => {
+        const btn = e.target.closest('button');
+        if (!btn || !btn.dataset.pet) return;
+        selectPet(btn.dataset.pet);
+      });
+    }
     $('actions').addEventListener('click', e => {
       const btn = e.target.closest('button');
       if (!btn) return;
@@ -180,6 +215,8 @@
         engine.setShowFloatingLetters(false);
       } else if (m.op === 'showLetters') {
         engine.setShowFloatingLetters(true);
+      } else if (m.op === 'pet') {
+        selectPet(m.id);
       } else if (m.op === 'desk') {
         engine.showDesk = !!m.show;
       } else if (m.op === 'view') {
@@ -231,18 +268,19 @@
     }
   }
 
-  async function loadRig() {
-    const manifest = globalThis.EmbeddedRig?.manifest ?? await fetch('assets/rig/rabbit/rig.json').then(r => r.json());
+  async function loadOneRig(petId) {
+    const embedded = globalThis.EmbeddedRigs?.[petId] ?? (petId === 'rabbit' ? globalThis.EmbeddedRig : null);
+    const manifest = embedded?.manifest ?? await fetch('assets/rig/' + petId + '/rig.json').then(r => r.json());
     const images = {};
     const entries = [
-      ...Object.entries(manifest.layers),
+      ...Object.entries(manifest.layers || {}),
       ...Object.entries(manifest.armSheets || {}),
       ...Object.entries(manifest.lowerSheets || {}),
       ...Object.entries(manifest.deskClips || {})
     ];
     await Promise.all(entries.map(async ([name, info]) => {
       const img = new Image();
-      img.src = globalThis.EmbeddedRig?.images?.[name] ?? ('assets/rig/rabbit/' + info.file);
+      img.src = embedded?.images?.[name] ?? ('assets/rig/' + petId + '/' + info.file);
       await img.decode();
       images[name] = img;
     }));
@@ -250,9 +288,14 @@
   }
 
   async function init() {
-    const loaded = await loadRig();
-    bank = loaded.images;
-    engine = new RabbitEngine(loaded.manifest, { live: !!native, petFacing: true });
+    const [rabbit, pomeranian] = await Promise.all([
+      loadOneRig('rabbit'),
+      loadOneRig('pomeranian')
+    ]);
+    rigs = { rabbit, pomeranian };
+    currentPet = 'rabbit';
+    bank = rigs[currentPet].images;
+    engine = new RabbitEngine(rigs[currentPet].manifest, { live: !!native, petFacing: true });
     if (native) bindDesktop();
     else bindWeb();
     previous = performance.now();

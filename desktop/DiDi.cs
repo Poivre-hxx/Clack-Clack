@@ -374,6 +374,25 @@ namespace DiDi {
 
         private void BuildTray() {
             menu = new Forms.ContextMenuStrip();
+            var petMenu = new Forms.ToolStripMenuItem("切换桌宠");
+            var rabbitItem = new Forms.ToolStripMenuItem("好运兔") { Checked = true };
+            var pomItem = new Forms.ToolStripMenuItem("奶团博美") { Checked = false };
+            rabbitItem.Click += delegate {
+                rabbitItem.Checked = true;
+                pomItem.Checked = false;
+                if (tray != null) tray.Text = "Di~~ · 好运兔";
+                Send("{\"op\":\"pet\",\"id\":\"rabbit\"}");
+            };
+            pomItem.Click += delegate {
+                rabbitItem.Checked = false;
+                pomItem.Checked = true;
+                if (tray != null) tray.Text = "Di~~ · 奶团博美";
+                Send("{\"op\":\"pet\",\"id\":\"pomeranian\"}");
+            };
+            petMenu.DropDownItems.Add(rabbitItem);
+            petMenu.DropDownItems.Add(pomItem);
+            menu.Items.Add(petMenu);
+
             pauseItem = new Forms.ToolStripMenuItem("暂停同步") { CheckOnClick = true };
             pauseItem.Click += delegate {
                 input.Reset();
