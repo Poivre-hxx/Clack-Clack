@@ -12,31 +12,47 @@
     pomeranian: { typing: '键盘打滚', mouse: '原地歪头看', live: '跟随键鼠' }
   };
 
-  let engine, bank, rigs, currentPet = 'rabbit';
+  const rigs = {};
+  let engine, bank, currentPet = 'rabbit', petSwitchSeq = 0;
   let previous = performance.now();
   let lastPaint = 0;
   let lastDemo = 'typing';
   let lastStatus = '';
   let forceNextPaint = true;
+  let contextLost = false, drawErrors = 0;
 
-  function selectPet(petId) {
-    if (!rigs || !rigs[petId] || petId === currentPet) return;
+  async function selectPet(petId) {
+    if (petId !== 'rabbit' && petId !== 'pomeranian') return;
+    const seq = ++petSwitchSeq;
+    if (petId === currentPet) return;
+    let rig;
+    try {
+      rigs[petId] ??= loadOneRig(petId);
+      rig = await rigs[petId];
+    } catch (err) {
+      delete rigs[petId];
+      if (seq === petSwitchSeq) {
+        console.error(err);
+        native?.postMessage('petError');
+      }
+      return;
+    }
+    if (seq !== petSwitchSeq) return;
     currentPet = petId;
-    bank = rigs[petId].images;
-    engine.setManifest(rigs[petId].manifest);
+    bank = rig.images;
+    engine.setManifest(rig.manifest);
     if (!native) refreshWebUI();
     forceNextPaint = true;
-    paint();
   }
 
   function paint() {
-    if (!engine || !bank) return;
+    if (contextLost || !engine || !bank) return;
     if (!c) c = canvas.getContext('2d');
-    if (!c) return;
     c.setTransform(canvas.width / WIDTH, 0, 0, canvas.height / HEIGHT, 0, 0);
     c.clearRect(0, 0, WIDTH, HEIGHT);
     engine.draw(c, bank, native ? null : '#e6e8df');
     if (!native) updateStatus();
+    forceNextPaint = false;
   }
 
   function updateStatus() {
@@ -81,37 +97,42 @@
   function animate(now) {
     const dt = (now - previous) / 1000;
     previous = now;
-    if (engine && !engine.paused) {
-      engine.advance(Math.min(0.12, Math.max(0, dt)));
-    }
-    const minInterval = (native && engine && !engine.isActive()) ? 32 : 14;
-    if (forceNextPaint || (now - lastPaint >= minInterval)) {
-      forceNextPaint = false;
+    try {
+      if (contextLost || (engine.paused && !forceNextPaint)) return;
+      if (!engine.paused) engine.advance(Math.min(0.12, Math.max(0, dt)));
+      const minInterval = native && !engine.isActive() ? 32 : 14;
+      if (!forceNextPaint && now - lastPaint < minInterval) return;
       lastPaint = now;
       paint();
+      drawErrors = 0;
+    } catch (err) {
+      if (++drawErrors === 5) {
+        console.error(err);
+        native?.postMessage('renderError');
+      }
+    } finally {
+      requestAnimationFrame(animate);
     }
-    requestAnimationFrame(animate);
   }
 
-  canvas.addEventListener('contextlost', e => e.preventDefault());
+  canvas.addEventListener('contextlost', () => { contextLost = true; });
   canvas.addEventListener('contextrestored', () => {
+    contextLost = false;
     c = canvas.getContext('2d');
+    LayeredRig.resetScratch && LayeredRig.resetScratch();
     forceNextPaint = true;
-    paint();
   });
 
   function bindWeb() {
     $('play').addEventListener('click', () => {
       engine.paused = !engine.paused;
       forceNextPaint = true;
-      paint();
     });
     $('replay').addEventListener('click', () => {
       const m = engine.mode;
       engine.reset();
       engine.setMode(m);
       forceNextPaint = true;
-      paint();
     });
     $('speed').addEventListener('click', () => {
       const list = [1, 0.5, 0.25, 1.5];
@@ -190,10 +211,12 @@
 
   function bindDesktop() {
     function resize() {
-      canvas.width = Math.max(WIDTH, Math.ceil(innerWidth * devicePixelRatio / 16) * 16);
-      canvas.height = canvas.width / 16 * 9;
+      const width = Math.max(WIDTH, Math.ceil(innerWidth * devicePixelRatio / 16) * 16);
+      const height = width / 16 * 9;
+      if (canvas.width === width && canvas.height === height) return;
+      canvas.width = width;
+      canvas.height = height;
       forceNextPaint = true;
-      paint();
     }
     resize();
     window.addEventListener('resize', resize);
@@ -211,6 +234,8 @@
       } else if (m.op === 'pause') {
         engine.paused = !!m.value;
         if (engine.paused) engine.forgetInput();
+      } else if (m.op === 'forget') {
+        engine.forgetInput();
       } else if (m.op === 'hideLetters') {
         engine.setShowFloatingLetters(false);
       } else if (m.op === 'showLetters') {
@@ -242,7 +267,11 @@
         engine.setPetFacing(false);
         paint();
 
+        const pixels = c.getImageData(0, 0, canvas.width, canvas.height).data;
+        let opaque = 0;
+        for (let i = 3; i < pixels.length; i += 4) if (pixels[i] === 255) opaque++;
         const ok =
+          opaque > 20000 &&
           sType.activeKeys.has('KeyD') &&
           sType.lowerMode === 'typing' &&
           sType.pet.elbowAngle < -0.15 &&
@@ -252,7 +281,7 @@
           sMouse.pet.earLeftRot >= 0 &&
           sGaze.pet.gazeX < -0.35 &&
           sReturn.lowerMode === 'idle' && sReturn.mouseReach < 0.08;
-        if (ok) native.postMessage('tested');
+        native.postMessage(ok ? 'tested' : 'error');
         return;
       }
       forceNextPaint = true;
@@ -272,13 +301,7 @@
     const embedded = globalThis.EmbeddedRigs?.[petId] ?? (petId === 'rabbit' ? globalThis.EmbeddedRig : null);
     const manifest = embedded?.manifest ?? await fetch('assets/rig/' + petId + '/rig.json').then(r => r.json());
     const images = {};
-    const entries = [
-      ...Object.entries(manifest.layers || {}),
-      ...Object.entries(manifest.armSheets || {}),
-      ...Object.entries(manifest.lowerSheets || {}),
-      ...Object.entries(manifest.deskClips || {})
-    ];
-    await Promise.all(entries.map(async ([name, info]) => {
+    await Promise.all(Object.entries(manifest.deskClips).map(async ([name, info]) => {
       const img = new Image();
       img.src = embedded?.images?.[name] ?? ('assets/rig/' + petId + '/' + info.file);
       await img.decode();
@@ -288,14 +311,10 @@
   }
 
   async function init() {
-    const [rabbit, pomeranian] = await Promise.all([
-      loadOneRig('rabbit'),
-      loadOneRig('pomeranian')
-    ]);
-    rigs = { rabbit, pomeranian };
-    currentPet = 'rabbit';
-    bank = rigs[currentPet].images;
-    engine = new RabbitEngine(rigs[currentPet].manifest, { live: !!native, petFacing: true });
+    rigs.rabbit = loadOneRig('rabbit');
+    const rabbit = await rigs.rabbit;
+    bank = rabbit.images;
+    engine = new RabbitEngine(rabbit.manifest, { live: !!native, petFacing: true });
     if (native) bindDesktop();
     else bindWeb();
     previous = performance.now();

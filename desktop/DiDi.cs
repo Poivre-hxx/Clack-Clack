@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
@@ -18,6 +20,39 @@ using Drawing = System.Drawing;
 [assembly: System.Reflection.AssemblyVersion("0.2.0.0")]
 
 namespace DiDi {
+    internal static class CrashLog {
+        private static string path;
+        internal static string WebViewVersion = "n/a";
+
+        internal static void Initialize() {
+            if (path != null) return;
+            path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DiDi", "crash.log");
+            AppDomain.CurrentDomain.UnhandledException += (s, e) => Write("AppDomain", e.ExceptionObject as Exception);
+            Forms.Application.ThreadException += (s, e) => Write("WinForms", e.Exception);
+            TaskScheduler.UnobservedTaskException += (s, e) => {
+                Write("Task", e.Exception.GetBaseException());
+                e.SetObserved();
+            };
+        }
+
+        internal static void Write(string tag, Exception ex = null) {
+            if (path == null) return;
+            try {
+                // Exception messages may contain input or IPC data. Keep only type, code and stack.
+                string entry = DateTime.UtcNow.ToString("o") + " " + typeof(CrashLog).Module.ModuleVersionId +
+                    " CLR " + Environment.Version + " WebView2 " + WebViewVersion + " " + Environment.OSVersion + " " + tag;
+                if (ex != null) entry += " " + ex.GetType().FullName + " 0x" + ex.HResult.ToString("X8") +
+                    Environment.NewLine + ex.StackTrace;
+                lock (typeof(CrashLog)) {
+                    Directory.CreateDirectory(Path.GetDirectoryName(path));
+                    var file = new FileInfo(path);
+                    using (var writer = new StreamWriter(path, file.Exists && file.Length < 512 * 1024))
+                        writer.WriteLine(entry);
+                }
+            } catch (Exception) { } // A failed log write must not hide the original exception.
+        }
+    }
+
     // Lightweight non-blocking keyboard/mouse sampler.
     // Floating letter popping is controlled directly by the user's tray menu toggle ("开启字符弹射").
     internal sealed class Activity {
@@ -150,7 +185,8 @@ namespace DiDi {
     }
 
     internal sealed partial class PetWindow : Window {
-        private readonly WebView2CompositionControl view = new WebView2CompositionControl();
+        private static readonly int[] RetryDelays = { 1000, 3000, 10000 };
+        private WebView2CompositionControl view;
         private readonly DispatcherTimer ticker = new DispatcherTimer();
         private readonly DispatcherTimer timeout = new DispatcherTimer();
         private readonly Activity input = new Activity();
@@ -158,28 +194,45 @@ namespace DiDi {
         private readonly Uri page;
         private readonly string profile;
         private Forms.NotifyIcon tray;
+        private Drawing.Icon trayIcon;
         private Forms.ContextMenuStrip menu;
+        private Forms.ToolStripMenuItem rabbitItem, pomItem;
         private Forms.ToolStripMenuItem pauseItem;
         private Forms.ToolStripMenuItem lettersItem;
-        private bool ready, closed;
+        private bool ready, recovering, closing, closed, dragging, sessionLocked, suspended;
+        private int initGen, retryCount;
+        private DateTime readySince, lastHang;
+        private string currentPet = "rabbit";
 
         [STAThread]
         public static int Main(string[] args) {
             return Run(args, AppDomain.CurrentDomain.BaseDirectory);
         }
 
-        internal static int Run(string[] args, string folder) {
+        internal static int Run(string[] args, string folder, Action<string> cleanup = null) {
             bool capture = Array.IndexOf(args, "--capture-demo") >= 0;
             bool test = capture || Array.IndexOf(args, "--smoke-test") >= 0;
-            CoreWebView2Environment.SetLoaderDllFolderPath(folder);
-            var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
-            app.DispatcherUnhandledException += delegate(object sender, DispatcherUnhandledExceptionEventArgs e) {
-                e.Handled = true;
-                if (!test) MessageBox.Show(e.Exception.Message, "Di~~");
-                else Console.Error.WriteLine(e.Exception);
-                app.Shutdown(4);
-            };
-            return app.Run(new PetWindow(test, folder, capture));
+            if (!test) CrashLog.Initialize();
+            bool first = true;
+            using (var mutex = test ? null : new Mutex(true, @"Local\DiDi.DesktopPet", out first)) {
+                if (!first) return 0;
+                try {
+                    if (!test && cleanup != null) cleanup(folder);
+                    CoreWebView2Environment.SetLoaderDllFolderPath(folder);
+                    var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
+                    app.DispatcherUnhandledException += (s, e) => {
+                        CrashLog.Write("Dispatcher", e.Exception);
+                        e.Handled = !(e.Exception is OutOfMemoryException || e.Exception is AccessViolationException);
+                        if (test) {
+                            Console.Error.WriteLine(e.Exception);
+                            app.Shutdown(4);
+                        }
+                    };
+                    return app.Run(new PetWindow(test, folder, capture));
+                } finally {
+                    if (mutex != null) mutex.ReleaseMutex();
+                }
+            }
         }
 
         public PetWindow(bool smoke, string folder, bool capture) {
@@ -200,32 +253,71 @@ namespace DiDi {
             SetWidth(496);
             Home();
             if (test) { Left = -32000; Top = -32000; Opacity = 0; }
-            view.DefaultBackgroundColor = Drawing.Color.Transparent;
-            view.Focusable = false;
-            view.AllowDrop = false;
-            Content = view;
             ticker.Interval = TimeSpan.FromMilliseconds(16);
             ticker.Tick += delegate {
-                if (!ready || pauseItem.Checked || menu.Visible) return;
-                input.Tick(lettersItem.Checked, Send);
+                if (!dragging && !menu.Visible) input.Tick(lettersItem.Checked, Send);
             };
             timeout.Interval = TimeSpan.FromSeconds(25);
-            timeout.Tick += delegate { Fail("内置页面未能载入。", 2); };
-            Loaded += Open;
+            timeout.Tick += delegate {
+                if (test) Fail("内置页面未能载入。", 2);
+                else Recover("Page timeout");
+            };
+            if (!test) {
+                SystemEvents.SessionSwitch += SessionChanged;
+                SystemEvents.PowerModeChanged += PowerChanged;
+            }
+            Loaded += delegate { Open(); };
+            Closing += delegate { closing = true; };
             Closed += delegate {
                 closed = true;
-                input.Reset();
                 ticker.Stop();
                 timeout.Stop();
-                if (tray != null) {
-                    var icon = tray.Icon;
-                    tray.Visible = false;
-                    tray.Dispose();
-                    if (icon != null) icon.Dispose();
+                if (!test) {
+                    SystemEvents.SessionSwitch -= SessionChanged;
+                    SystemEvents.PowerModeChanged -= PowerChanged;
                 }
-                if (menu != null) menu.Dispose();
-                view.Dispose();
+                if (tray != null) {
+                    try { tray.Visible = false; }
+                    catch (Exception ex) { CrashLog.Write("Hide tray", ex); }
+                }
+                DisposeSafely(tray);
+                DisposeSafely(trayIcon);
+                DisposeSafely(menu);
+                DisposeSafely(view);
             };
+        }
+
+        private static void DisposeSafely(IDisposable item) {
+            if (item == null) return;
+            try { item.Dispose(); }
+            catch (Exception ex) { CrashLog.Write("Dispose " + item.GetType().Name, ex); }
+        }
+
+        private void SessionChanged(object sender, SessionSwitchEventArgs e) {
+            if (e.Reason != SessionSwitchReason.SessionLock && e.Reason != SessionSwitchReason.SessionUnlock) return;
+            Dispatcher.BeginInvoke(new Action(delegate {
+                sessionLocked = e.Reason == SessionSwitchReason.SessionLock;
+                UpdateTicker();
+            }));
+        }
+
+        private void PowerChanged(object sender, PowerModeChangedEventArgs e) {
+            if (e.Mode != PowerModes.Suspend && e.Mode != PowerModes.Resume) return;
+            Dispatcher.BeginInvoke(new Action(delegate {
+                suspended = e.Mode == PowerModes.Suspend;
+                UpdateTicker();
+            }));
+        }
+
+        private void UpdateTicker() {
+            ticker.Stop();
+            if (closing || !ready || sessionLocked || suspended) return;
+            if (ForgetInput() && !pauseItem.Checked) ticker.Start();
+        }
+
+        private bool ForgetInput() {
+            input.Reset();
+            return TrySend("{\"op\":\"forget\"}");
         }
 
         private void SetWidth(double size) {
@@ -237,26 +329,95 @@ namespace DiDi {
             Left = Math.Max(area.Left, area.Right - Width);
             Top = Math.Max(area.Top, area.Bottom - Height);
         }
-        private void Send(string json) {
-            if (!closed && ready) view.CoreWebView2.PostWebMessageAsJson(json);
+
+        private void Send(string json) { TrySend(json); }
+
+        private bool TrySend(string json) {
+            if (closing || !ready) return false;
+            try {
+                var core = view.CoreWebView2;
+                if (core == null) throw new InvalidOperationException();
+                core.PostWebMessageAsJson(json);
+                return true;
+            } catch (InvalidOperationException ex) { Recover("Send", ex); }
+            catch (COMException ex) { Recover("Send", ex); }
+            return false;
         }
+
         private void Fail(string reason, int code) {
-            if (closed) return;
+            if (closing) return;
+            closing = true;
+            CrashLog.Write("Fail " + code);
+            ticker.Stop();
             timeout.Stop();
             if (!test) MessageBox.Show(reason, "Di~~");
             else Console.Error.WriteLine(reason);
             Application.Current.Shutdown(code);
         }
 
-        private async void Open(object sender, RoutedEventArgs e) {
+        private void ProcessFailed(CoreWebView2ProcessFailedKind kind) {
+            bool hung = kind == CoreWebView2ProcessFailedKind.RenderProcessUnresponsive;
+            bool repeated = hung && DateTime.UtcNow - lastHang < TimeSpan.FromSeconds(30);
+            lastHang = hung ? DateTime.UtcNow : DateTime.MinValue;
+            if (kind == CoreWebView2ProcessFailedKind.RenderProcessExited)
+                Recover(kind.ToString(), reload: true);
+            else if (kind == CoreWebView2ProcessFailedKind.BrowserProcessExited || repeated)
+                Recover(kind.ToString());
+            else
+                CrashLog.Write(kind.ToString()); // WebView2 restarts GPU and utility processes.
+        }
+
+        private void Recover(string reason, Exception ex = null, bool reload = false) {
+            if (closing || recovering) return;
+            CrashLog.Write(reason, ex);
+            if (ready && DateTime.UtcNow - readySince >= TimeSpan.FromMinutes(1)) retryCount = 0;
+            recovering = true;
+            ready = false;
+            ticker.Stop();
+            timeout.Stop();
+            Dispatcher.BeginInvoke(new Action(() => Retry(reload)));
+        }
+
+        private async void Retry(bool reload) {
+            if (closing) return;
+            if (test || retryCount >= RetryDelays.Length) {
+                Fail("无法载入桌宠，请检查 Microsoft Edge WebView2 运行时。", 5);
+                return;
+            }
+            await Task.Delay(RetryDelays[retryCount++]);
+            if (closing) return;
+            recovering = false;
+            if (reload) {
+                try {
+                    timeout.Start();
+                    view.CoreWebView2.Reload();
+                    return;
+                } catch (Exception ex) { CrashLog.Write("Reload", ex); }
+            }
+            Open();
+        }
+
+        private bool Current(int gen) {
+            return !closing && !recovering && gen == initGen;
+        }
+
+        private async void Open() {
+            int gen = ++initGen;
             timeout.Start();
             try {
                 if (!File.Exists(page.LocalPath)) { Fail("请把 Di~~.html 和桌宠程序放在同一目录。", 3); return; }
+                // Dispose while still mounted so the SDK can detach Window.LocationChanged.
+                DisposeSafely(view);
+                view = new WebView2CompositionControl {
+                    DefaultBackgroundColor = Drawing.Color.Transparent, Focusable = false, AllowDrop = false
+                };
+                Content = view;
                 var options = new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required");
                 var env = await CoreWebView2Environment.CreateAsync(null, profile, options);
-                if (closed) return;
+                if (!Current(gen)) return;
+                CrashLog.WebViewVersion = env.BrowserVersionString;
                 await view.EnsureCoreWebView2Async(env);
-                if (closed) return;
+                if (!Current(gen)) return;
                 var core = view.CoreWebView2;
                 core.Settings.AreDevToolsEnabled = false;
                 core.Settings.AreDefaultContextMenusEnabled = false;
@@ -265,23 +426,41 @@ namespace DiDi {
                 core.Settings.IsStatusBarEnabled = false;
                 core.Settings.IsWebMessageEnabled = true;
                 core.NavigationStarting += delegate(object s, CoreWebView2NavigationStartingEventArgs nav) {
-                    if (new Uri(nav.Uri) != page) nav.Cancel = true;
+                    Uri target;
+                    if (!Uri.TryCreate(nav.Uri, UriKind.Absolute, out target) || target != page) nav.Cancel = true;
                 };
                 core.NewWindowRequested += delegate(object s, CoreWebView2NewWindowRequestedEventArgs args) { args.Handled = true; };
-                core.WebMessageReceived += Receive;
+                core.ProcessFailed += (s, e) => { if (Current(gen)) ProcessFailed(e.ProcessFailedKind); };
+                core.WebMessageReceived += (s, e) => { if (Current(gen)) Receive(gen, e); };
                 await core.AddScriptToExecuteOnDocumentCreatedAsync("window.diDiDesktop = true;" +
                     (capturing ? "window.diDiCapture = true;" : ""));
-                core.Navigate(page.AbsoluteUri);
+                if (Current(gen)) core.Navigate(page.AbsoluteUri);
             } catch (Exception ex) {
-                Fail("无法启动桌宠，请检查 Microsoft Edge WebView2 运行时。\n" + ex.Message, 5);
+                if (Current(gen)) Recover("Open", ex);
             }
         }
 
-        private void Receive(object sender, CoreWebView2WebMessageReceivedEventArgs args) {
-            if (closed || new Uri(args.Source) != page) return;
-            string message = args.TryGetWebMessageAsString();
+        private void Receive(int gen, CoreWebView2WebMessageReceivedEventArgs args) {
+            string message;
+            try {
+                Uri source;
+                if (!Uri.TryCreate(args.Source, UriKind.Absolute, out source) || source != page) return;
+                message = args.TryGetWebMessageAsString();
+            } catch (ArgumentException ex) { CrashLog.Write("Invalid message", ex); return; }
+            catch (InvalidOperationException ex) { Recover("Receive", ex); return; }
+            catch (COMException ex) { Recover("Receive", ex); return; }
+            if (string.IsNullOrEmpty(message)) return;
+            // Leave the WebView2 callback before starting any nested message loop.
+            Dispatcher.BeginInvoke(new Action(delegate {
+                if (Current(gen)) HandleMessage(message);
+            }));
+        }
+
+        private void HandleMessage(string message) {
+            lastHang = DateTime.MinValue;
             if (message == "ready" && !ready) {
                 ready = true;
+                readySince = DateTime.UtcNow;
                 if (capturing) {
                     timeout.Stop();
                     BuildTray();
@@ -299,22 +478,31 @@ namespace DiDi {
                     return;
                 }
                 timeout.Stop();
-                BuildTray();
-                ticker.Start();
+                if (menu == null) BuildTray();
+                SyncPet(currentPet);
+                SyncLetters();
+                SyncPause();
             } else if (capturing && message.StartsWith("frame ")) {
-                frameResult.SetResult(message);
+                if (frameResult != null) frameResult.TrySetResult(message);
+            } else if (message == "renderError") {
+                Recover("renderError");
+            } else if (message == "petError" && currentPet == "pomeranian") {
+                CrashLog.Write("Pomeranian load failed");
+                SyncPet("rabbit");
             } else if (message == "error") {
                 Fail("动画资源未能载入。", 6);
             } else if (test && message == "tested") {
-                timeout.Stop();
-                Application.Current.Shutdown(0);
+                Close();
             } else if (!test && message == "menu" && menu != null) {
                 menu.Show(Forms.Cursor.Position);
-            } else if (!test && message == "drag") {
-                Dispatcher.BeginInvoke(new Action(delegate {
-                    if (!closed && Mouse.LeftButton == MouseButtonState.Pressed) DragMove();
-                    input.Reset();
-                }));
+            } else if (!test && message == "drag" && !dragging && Mouse.LeftButton == MouseButtonState.Pressed) {
+                dragging = true;
+                try { DragMove(); }
+                catch (InvalidOperationException ex) { CrashLog.Write("DragMove", ex); }
+                finally {
+                    dragging = false;
+                    ForgetInput();
+                }
             }
         }
 
@@ -372,41 +560,42 @@ namespace DiDi {
             };
         }
 
+        private void SyncPet(string id) {
+            currentPet = id;
+            rabbitItem.Checked = id == "rabbit";
+            pomItem.Checked = id == "pomeranian";
+            if (tray != null) tray.Text = "Di~~ · " + (rabbitItem.Checked ? rabbitItem.Text : pomItem.Text);
+            Send("{\"op\":\"pet\",\"id\":\"" + currentPet + "\"}");
+        }
+        private void SyncLetters() {
+            Send(lettersItem.Checked ? "{\"op\":\"showLetters\"}" : "{\"op\":\"hideLetters\"}");
+        }
+        private void SyncPause() {
+            Send(pauseItem.Checked ? "{\"op\":\"pause\",\"value\":true}" : "{\"op\":\"pause\",\"value\":false}");
+            if (!test) UpdateTicker();
+        }
+
         private void BuildTray() {
             menu = new Forms.ContextMenuStrip();
             var petMenu = new Forms.ToolStripMenuItem("切换桌宠");
-            var rabbitItem = new Forms.ToolStripMenuItem("好运兔") { Checked = true };
-            var pomItem = new Forms.ToolStripMenuItem("奶团博美") { Checked = false };
-            rabbitItem.Click += delegate {
-                rabbitItem.Checked = true;
-                pomItem.Checked = false;
-                if (tray != null) tray.Text = "Di~~ · 好运兔";
-                Send("{\"op\":\"pet\",\"id\":\"rabbit\"}");
-            };
-            pomItem.Click += delegate {
-                rabbitItem.Checked = false;
-                pomItem.Checked = true;
-                if (tray != null) tray.Text = "Di~~ · 奶团博美";
-                Send("{\"op\":\"pet\",\"id\":\"pomeranian\"}");
-            };
+            rabbitItem = new Forms.ToolStripMenuItem("好运兔") { Checked = true };
+            pomItem = new Forms.ToolStripMenuItem("奶团博美");
+            rabbitItem.Click += delegate { SyncPet("rabbit"); };
+            pomItem.Click += delegate { SyncPet("pomeranian"); };
             petMenu.DropDownItems.Add(rabbitItem);
             petMenu.DropDownItems.Add(pomItem);
             menu.Items.Add(petMenu);
 
             pauseItem = new Forms.ToolStripMenuItem("暂停同步") { CheckOnClick = true };
             pauseItem.Click += delegate {
-                input.Reset();
                 pauseItem.Text = pauseItem.Checked ? "继续同步" : "暂停同步";
-                Send(pauseItem.Checked ? "{\"op\":\"pause\",\"value\":true}" : "{\"op\":\"pause\",\"value\":false}");
+                SyncPause();
             };
             menu.Items.Add(pauseItem);
 
             lettersItem = new Forms.ToolStripMenuItem("开启字符弹射") { CheckOnClick = true, Checked = true };
             lettersItem.ToolTipText = "开启或关闭打字时键盘上方弹出的 A–Z 字符效果。";
-            lettersItem.Click += delegate {
-                input.Reset();
-                Send(lettersItem.Checked ? "{\"op\":\"showLetters\"}" : "{\"op\":\"hideLetters\"}");
-            };
+            lettersItem.Click += delegate { SyncLetters(); };
             menu.Items.Add(lettersItem);
 
             var zoom = new Forms.ToolStripMenuItem("显示大小");
@@ -425,14 +614,15 @@ namespace DiDi {
             menu.Items.Add("回到右下角", null, delegate { Home(); });
             menu.Items.Add(new Forms.ToolStripSeparator());
             if (!capturing) AddStartupItem();
-            menu.Items.Add("退出 Di~~", null, delegate { Close(); });
-            menu.Opening += delegate { input.Reset(); };
-            menu.Closed += delegate { input.Reset(); };
+            menu.Items.Add("退出 Di~~", null, delegate { Dispatcher.BeginInvoke(new Action(Close)); });
+            menu.Opening += delegate { ForgetInput(); };
+            menu.Closed += delegate { ForgetInput(); };
             if (capturing) return;
+            trayIcon = LoadTrayIcon();
             tray = new Forms.NotifyIcon {
                 Text = "Di~~ · 好运兔",
                 ContextMenuStrip = menu,
-                Icon = LoadTrayIcon(),
+                Icon = trayIcon,
                 Visible = true
             };
             tray.DoubleClick += delegate { Home(); };

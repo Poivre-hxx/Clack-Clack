@@ -7,14 +7,8 @@ const read = file => fs.readFileSync(file, 'utf8');
 
 function bundleRig(petId) {
   const rigDir = path.join('assets', 'rig', petId);
-  const manifest = JSON.parse(read(path.join(rigDir, 'rig.json')));
-  const allParts = [
-    ...Object.entries(manifest.layers || {}),
-    ...Object.entries(manifest.armSheets || {}),
-    ...Object.entries(manifest.lowerSheets || {}),
-    ...Object.entries(manifest.deskClips || {})
-  ];
-  const images = Object.fromEntries(allParts.map(([name, info]) => [
+  const { layers, armSheets, lowerSheets, ...manifest } = JSON.parse(read(path.join(rigDir, 'rig.json')));
+  const images = Object.fromEntries(Object.entries(manifest.deskClips).map(([name, info]) => [
     name,
     'data:image/png;base64,' + fs.readFileSync(path.join(rigDir, info.file)).toString('base64')
   ]));

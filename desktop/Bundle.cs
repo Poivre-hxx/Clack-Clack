@@ -3,6 +3,7 @@ using System.IO;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
+using System.Threading;
 using System.Windows;
 
 namespace DiDi {
@@ -25,19 +26,46 @@ namespace DiDi {
             string target = Path.Combine(folder, name);
             byte[] digest;
             using (var sha = SHA256.Create()) digest = sha.ComputeHash(resource);
-            if (Matches(target, digest)) return;
-            resource.Position = 0;
-            string temporary = Path.Combine(folder, Path.GetRandomFileName());
-            try {
-                using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write))
-                    resource.CopyTo(output);
-                if (File.Exists(target)) File.Replace(temporary, target, null);
-                else File.Move(temporary, target);
-            } catch (IOException) {
-                // Two simultaneous starts may have prepared the same file.
-                if (!Matches(target, digest)) throw;
-            } finally {
-                if (File.Exists(temporary)) File.Delete(temporary);
+            for (int attempt = 0; ; attempt++) {
+                string temporary = null;
+                try {
+                    // Recheck on retry in case another launch finished the same file.
+                    if (Matches(target, digest)) return;
+                    resource.Position = 0;
+                    temporary = Path.Combine(folder, Path.GetRandomFileName());
+                    using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write))
+                        resource.CopyTo(output);
+                    if (File.Exists(target)) File.Replace(temporary, target, null);
+                    else File.Move(temporary, target);
+                    return;
+                } catch (IOException) {
+                    if (attempt == 2) throw;
+                } finally {
+                    if (File.Exists(temporary)) BestEffort(() => File.Delete(temporary));
+                }
+                Thread.Sleep(120);
+            }
+        }
+
+        private static void BestEffort(Action cleanup) {
+            try { cleanup(); }
+            catch (Exception ex) { CrashLog.Write("Bundle cleanup", ex); }
+        }
+
+        private static void CleanRuntime(string folder) {
+            DirectoryInfo[] siblings;
+            try { siblings = new DirectoryInfo(folder).Parent.GetDirectories(); }
+            catch (Exception ex) { CrashLog.Write("List runtimes", ex); return; }
+            foreach (var dir in siblings) {
+                Guid id;
+                if (!Guid.TryParseExact(dir.Name, "N", out id) || id == typeof(Bundle).Module.ModuleVersionId ||
+                    (dir.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                BestEffort(delegate {
+                    // Check for locks first so a running build keeps all its files.
+                    foreach (var file in dir.GetFiles())
+                        using (file.Open(FileMode.Open, FileAccess.Read, FileShare.None)) { }
+                    dir.Delete(true);
+                });
             }
         }
 
@@ -67,15 +95,18 @@ namespace DiDi {
         // Resolve the managed bindings before the JIT touches WebView2 types.
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static int Run(string[] args, string folder) {
-            return PetWindow.Run(args, folder);
+            // Only the instance holding the mutex may retire previous builds.
+            return PetWindow.Run(args, folder, CleanRuntime);
         }
 
         [STAThread]
         public static int Main(string[] args) {
             bool test = Array.IndexOf(args, "--smoke-test") >= 0 || Array.IndexOf(args, "--capture-demo") >= 0;
             try {
+                if (!test) CrashLog.Initialize();
                 return Run(args, Prepare(test));
             } catch (Exception ex) {
+                CrashLog.Write("Bundle", ex);
                 if (!test) MessageBox.Show("无法打开 Di~~。\n" + ex.Message, "Di~~");
                 else Console.Error.WriteLine(ex);
                 return 7;

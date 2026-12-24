@@ -21,6 +21,11 @@
   let scratchCanvas = null;
   let scratchCtx = null;
 
+  function resetScratch() {
+    scratchCanvas = null;
+    scratchCtx = null;
+  }
+
   function ensureScratch(c, size) {
     if (!scratchCanvas || scratchCanvas.width !== size || scratchCanvas.height !== size) {
       if (typeof document !== 'undefined' && document.createElement) {
@@ -568,5 +573,5 @@
     }
   }
 
-  globalThis.LayeredRig = { drawRabbit, drawPomeranian: drawPomeranianDesk };
+  globalThis.LayeredRig = { drawRabbit, drawPomeranian: drawPomeranianDesk, resetScratch };
 })();

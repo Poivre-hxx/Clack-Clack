@@ -3,12 +3,12 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $framework = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319'
 $compiler = Join-Path $framework 'csc.exe'
-$version = '1.0.3537.50'
+$version = '1.0.4191.47'
 $cache = Join-Path $root '.work/deps'
 $destination = Join-Path $root 'dist/Di~~-Windows-x64'
 $archive = Join-Path $cache "webview2-$version.zip"
 $sdk = Join-Path $cache "webview2-$version"
-$checksum = '5EA526BBD728ADDA0DA4D31219267E96460494A427E4894C4E09D9F320F4B9AA'
+$checksum = 'F492BBF547D0DA329553B6727435B677579B1E9F91CC9E4A1AD029366D5F23D0'
 [void][System.IO.Directory]::CreateDirectory($cache)
 [void][System.IO.Directory]::CreateDirectory($destination)
 if (!(Test-Path -LiteralPath $archive)) {
