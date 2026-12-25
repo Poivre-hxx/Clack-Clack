@@ -1,0 +1,95 @@
+{
+  "pet": "shepherd",
+  "lockedBody": {
+    "x": 0.1611328125,
+    "y": 0.1796875,
+    "size": 0.7958984375,
+    "neckPivotX": 0.4765625,
+    "neckPivotY": 0.55859375
+  },
+  "headEyes": {
+    "eyeL": {
+      "x": 0.3594,
+      "y": 0.395,
+      "rx": 0.0296,
+      "ry": 0.0395
+    },
+    "eyeR": {
+      "x": 0.5166,
+      "y": 0.4063,
+      "rx": 0.0357,
+      "ry": 0.0365
+    }
+  },
+  "deskClips": {
+    "shepherd_empty_desk": {
+      "file": "shepherd_empty_desk.png",
+      "frameW": 480,
+      "frameH": 480,
+      "cols": 1,
+      "rows": 1,
+      "frames": 1,
+      "fps": 1
+    },
+    "shepherd_lid_front": {
+      "file": "shepherd_lid_front.png",
+      "frameW": 480,
+      "frameH": 480,
+      "cols": 1,
+      "rows": 1,
+      "frames": 1,
+      "fps": 1
+    },
+    "shepherd_behind_laptop": {
+      "file": "shepherd_behind_laptop.png",
+      "frameW": 480,
+      "frameH": 480,
+      "cols": 1,
+      "rows": 1,
+      "frames": 1,
+      "fps": 1
+    },
+    "shepherd_body": {
+      "file": "shepherd_body.png",
+      "frameW": 360,
+      "frameH": 360,
+      "cols": 1,
+      "rows": 1,
+      "frames": 1,
+      "fps": 1
+    },
+    "shepherd_head": {
+      "file": "shepherd_head.png",
+      "frameW": 360,
+      "frameH": 360,
+      "cols": 1,
+      "rows": 1,
+      "frames": 1,
+      "fps": 1
+    },
+    "shepherd_dizzy_head": {
+      "file": "shepherd_dizzy_head.png",
+      "frameW": 360,
+      "frameH": 360,
+      "cols": 1,
+      "rows": 1,
+      "frames": 1,
+      "fps": 1
+    },
+    "shepherd_typing": {
+      "file": "shepherd_typing.png",
+      "frameW": 360,
+      "frameH": 360,
+      "cols": 8,
+      "rows": 6,
+      "frames": 48,
+      "fps": 12
+    }
+  },
+  "deskLandmarks": {
+    "letterOrigin": {
+      "x": 0.455,
+      "y": 0.725
+    }
+  }
+}

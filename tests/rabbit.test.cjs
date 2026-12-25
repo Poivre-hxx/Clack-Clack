@@ -213,3 +213,71 @@ test('pomeranian rig supports rolling typing, real-time magnetic trackpad drift,
     assert.ok(opaque > 20000);
   }
 });
+
+test('shepherd rig supports upright idle, rare head tilt, whole-head touchscreen pillow poke, typing, and 12x airplane-ears dizzy', async () => {
+  const SHEP_DIR = path.join(__dirname, '..', 'assets', 'rig', 'shepherd');
+  const shepManifest = JSON.parse(fs.readFileSync(path.join(SHEP_DIR, 'rig.json'), 'utf8'));
+  const shepBank = {};
+  for (const [name, info] of Object.entries(shepManifest.deskClips)) {
+    assert.ok(fs.existsSync(path.join(SHEP_DIR, info.file)), `missing shepherd file ${info.file}`);
+    shepBank[name] = await loadImage(path.join(SHEP_DIR, info.file));
+  }
+
+  const e = new RabbitEngine(shepManifest, { live: true, petFacing: true });
+  // Upright head by default (NOT permanently tilted!), no random smug
+  step(e, 1.0);
+  assert.equal(e.snapshot().pet.smug, 0, 'shepherd must not trigger rabbit smug expression');
+  assert.ok(Math.abs(e.snapshot().pet.headRot) < 0.02, 'shepherd idle head must start upright');
+
+  // Rare Idle Head Tilt ("经典歪头杀") activates cleanly and returns upright
+  e.triggerHeadTilt(2.0, 1);
+  step(e, 0.35);
+  assert.ok(e.snapshot().pet.headRot > 0.16, `expected head tilt > 0.16 rad, got ${e.snapshot().pet.headRot}`);
+  step(e, 2.2);
+  assert.ok(Math.abs(e.snapshot().pet.headRot) < 0.04, 'shepherd head tilt should smoothly return upright');
+
+  // Mouse movement tracks pupils inside golden irises + subtle head follow (smaller range than rare head tilt!)
+  e.pointerMove(0, 0);
+  e.pointerMove(0.85, -0.9, { left: true, right: false, wheel: false });
+  step(e, 0.06);
+  const sClick = e.snapshot();
+  assert.equal(sClick.rings.length, 0, 'shepherd mouse click should poke touchscreen without trackpad ring');
+  assert.ok(sClick.pet.screenPoke > 0.1, 'shepherd mouse click should trigger soft pillow poke impulse');
+  step(e, 0.24);
+  const sTop = e.snapshot();
+  assert.equal(sTop.lowerMode, 'mouse');
+  assert.ok(sTop.pet.gazeX > 0.5 && sTop.pet.gazeY < -0.5, 'shepherd pupils should track cursor top-right');
+  assert.ok(sTop.pet.headRot > 0.02 && sTop.pet.headRot < 0.12, `expected subtle head follow for top of screen, got ${sTop.pet.headRot}`);
+
+  e.pointerMove(-0.85, 0.9, { left: false, right: false, wheel: false });
+  step(e, 0.32);
+  const sBot = e.snapshot();
+  assert.ok(sBot.pet.gazeX < -0.5 && sBot.pet.gazeY > 0.5, 'shepherd pupils should track cursor bottom-left');
+  assert.ok(sBot.pet.headRot < -0.02 && sBot.pet.headRot > -0.12, `expected subtle head dip for bottom of screen, got ${sBot.pet.headRot}`);
+
+  // Typing pops letter and triggers typing mode
+  e.keyDown('KeyS', true);
+  step(e, 0.12);
+  const sType = e.snapshot();
+  assert.equal(sType.lowerMode, 'typing');
+  assert.ok(sType.caps.length === 1 && sType.caps[0].label === 'S');
+
+  // Render all 4 Shepherd states cleanly
+  const cv = createCanvas(Desk.WIDTH, Desk.HEIGHT);
+  const c = cv.getContext('2d');
+  for (const act of [
+    () => { e.reset(); },
+    () => { e.triggerHeadTilt(2.0, 1); step(e, 0.3); },
+    () => { e.pointerMove(0, 0); e.pointerMove(-0.8, 0.8, { left: true }); step(e, 0.25); },
+    () => { e.keyDown('KeyD', true); step(e, 0.12); },
+    () => { e.triggerFluster(2.0); step(e, 0.25); }
+  ]) {
+    act();
+    c.clearRect(0, 0, Desk.WIDTH, Desk.HEIGHT);
+    e.draw(c, shepBank, null);
+    const data = c.getImageData(0, 0, Desk.WIDTH, Desk.HEIGHT).data;
+    let opaque = 0;
+    for (let i = 3; i < data.length; i += 4) if (data[i] > 20) opaque++;
+    assert.ok(opaque > 20000);
+  }
+});

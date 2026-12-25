@@ -565,13 +565,224 @@
     c.restore();
   }
 
+  // ==================== SHEPHERD (德牧 · 毛绒树枝抱枕触摸屏办公) ====================
+
+  function drawShepherdEyesOverlay(c, manifest, pose, bx, by, bs, fluster) {
+    const he = manifest.headEyes;
+    if (!he) return;
+    const blink = pose.blink || 0;
+    const lowerMode = pose.lowerMode || 'idle';
+    const time = pose.time || 0;
+
+    if (fluster > 0.35) {
+      // Live spinning @ @ spirals directly over the dizzy face's swirl eyes + blue sweat drop!
+      for (const [e, dir] of [[he.eyeL, 1], [he.eyeR, -1]]) {
+        if (!e) continue;
+        const ex = bx + e.x * bs;
+        const ey = by + e.y * bs;
+        const rx = e.rx * bs;
+        const ry = e.ry * bs;
+        c.save();
+        c.translate(ex, ey);
+        c.fillStyle = '#eab679';
+        c.beginPath();
+        c.ellipse(0, 0, rx * 1.15, ry * 1.12, 0, 0, Math.PI * 2);
+        c.fill();
+        drawSpiralEye(c, rx * 0.85, ry * 0.85, time, dir, 2.2);
+        c.restore();
+      }
+      drawSweatDrop(c, bx + bs * 0.68, by + bs * 0.25, 0.90, fluster, time);
+      return;
+    }
+
+    // Natural blink during idle / mouse
+    if ((lowerMode === 'idle' || lowerMode === 'mouse') && blink > 0.58) {
+      for (const e of [he.eyeL, he.eyeR]) {
+        if (!e) continue;
+        const ex = bx + e.x * bs;
+        const ey = by + e.y * bs;
+        const rx = e.rx * bs;
+        const ry = e.ry * bs;
+        c.save();
+        c.translate(ex, ey);
+        c.fillStyle = '#eab679';
+        c.beginPath();
+        c.ellipse(0, 0, rx * 1.42 + 1.2, ry * 1.38 + 1.2, 0, 0, Math.PI * 2);
+        c.fill();
+        c.strokeStyle = INK;
+        c.lineWidth = 2.5;
+        c.lineCap = 'round';
+        c.beginPath();
+        c.moveTo(-rx * 1.05, ry * 0.08);
+        c.quadraticCurveTo(0, ry * 0.44, rx * 1.05, ry * 0.08);
+        c.stroke();
+        c.restore();
+      }
+      return;
+    }
+
+    // Crisp big glossy dark-cocoa pupil + warm golden-amber crescent tracking STRICTLY INSIDE
+    // the crisp dark-brown eye rings (matches Seedream 5.5 v2 eyes 100% seamlessly!)
+    const rawGx = clamp(pose.gazeX || 0, -1, 1);
+    const rawGy = clamp(pose.gazeY || 0, -1, 1);
+    if (Math.abs(rawGx) <= 0.03 && Math.abs(rawGy) <= 0.03) return;
+
+    for (const [e, isRight] of [[he.eyeL, false], [he.eyeR, true]]) {
+      if (!e) continue;
+      const ex = bx + e.x * bs;
+      const ey = by + e.y * bs;
+      const irx = e.rx * bs;
+      const iry = e.ry * bs;
+      const tilt = isRight ? 0.08 : 0.14;
+      const ox = rawGx * irx * 0.28;
+      const oy = rawGy * iry * 0.24;
+
+      c.save();
+      c.translate(ex, ey);
+      c.rotate(tilt);
+      // Clip strictly inside the inner eye ellipse so the original crisp dark-brown eye outline is 100% preserved!
+      c.beginPath();
+      c.ellipse(0, 0, irx, iry, 0, 0, Math.PI * 2);
+      c.clip();
+
+      // Rich glossy dark-cocoa puppy iris base
+      c.fillStyle = '#381810';
+      c.fillRect(-irx - 2, -iry - 2, irx * 2 + 4, iry * 2 + 4);
+
+      // Luminous warm golden-amber crescent hugging the lower rim (shifts subtly with gaze!)
+      c.fillStyle = '#f2be3c';
+      c.beginPath();
+      c.ellipse(ox * 0.45, iry * 0.72 + oy * 0.35, irx * 0.96, iry * 0.50, 0, 0, Math.PI * 2);
+      c.fill();
+
+      // Deep glossy dark-cocoa pupil center so the amber forms a bright curved crescent
+      c.fillStyle = '#381810';
+      c.beginPath();
+      c.ellipse(ox, -iry * 0.10 + oy, irx * 0.76, iry * 0.74, 0, 0, Math.PI * 2);
+      c.fill();
+
+      // Twin crisp white puppy-eye sparkles (big upper-left + tiny lower-right)
+      c.fillStyle = '#ffffff';
+      c.beginPath();
+      c.ellipse(ox - irx * 0.30, oy - iry * 0.34, Math.max(1.6, irx * 0.30), Math.max(1.4, iry * 0.25), -0.3, 0, Math.PI * 2);
+      c.fill();
+      c.beginPath();
+      c.arc(ox + irx * 0.32, oy + iry * 0.32, Math.max(1.0, irx * 0.13), 0, Math.PI * 2);
+      c.fill();
+      c.restore();
+    }
+  }
+
+  function drawShepherdDesk(c, bank, manifest, pose) {
+    const clips = manifest.deskClips;
+    if (!clips || !bank.shepherd_empty_desk || !bank.shepherd_body || !bank.shepherd_head || !bank.shepherd_lid_front) return;
+
+    const lowerMode = pose.lowerMode || 'idle';
+    const breath = pose.breath || 0;
+    const fluster = Math.max(0, Math.min(1, pose.fluster || 0));
+    const time = pose.time || 0;
+
+    const shakeX = pose.laptopShakeX || 0;
+    const shakeY = pose.laptopShakeY || 0;
+    const shakeRot = pose.laptopShakeRot || 0;
+    const hasLaptopFeedback = Math.abs(shakeX) > 0.04 || Math.abs(shakeY) > 0.04 || Math.abs(shakeRot) > 0.0004;
+
+    const size = 416;
+    const cx = pose.x ?? 384;
+    const dx = Math.round(cx - size * 0.5);
+    const dy = Math.round(424 - size);
+
+    // Grounded desk shadow (aligned with Rabbit & Pomeranian!)
+    Desk.ellipse(c, cx - 8, dy + size * 0.944, size * 0.36, 9.5, 'rgba(48, 34, 28, 0.13)');
+
+    // Typing mode: flagship Seedance 2.5 plush-pillow-bonking-keyboard loop at 1.0x!
+    if (lowerMode === 'typing' && bank.shepherd_typing && clips.shepherd_typing) {
+      const drawTyping = (ctx, bx, by, s) => {
+        drawClipFrame(ctx, bank.shepherd_typing, clips.shepherd_typing, pose.typingFrame || 0, bx, by, s);
+      };
+      if (hasLaptopFeedback) {
+        drawLaptopShakenFrame(c, bank, bank.shepherd_lid_front, bank.shepherd_behind_laptop, drawTyping, size, dx, dy, shakeX, shakeY, shakeRot);
+      } else {
+        drawTyping(c, dx, dy, size);
+      }
+      return;
+    }
+
+    // Idle (+ Rare Head Tilt), Mouse (Whole Head + Plush Pillow Touchscreen Tracking), & 12x Airplane-Ears Dizzy:
+    const lb = manifest.lockedBody || { x: 165 / 1024, y: 152 / 1024, size: 815 / 1024, neckPivotX: 488 / 1024, neckPivotY: 576 / 1024 };
+    const bx = dx + lb.x * size;
+    const by = dy + lb.y * size;
+    const bs = lb.size * size;
+
+    c.save();
+
+    // Plane 0: Seated upper body & tail BEHIND the curved desk (clipped cleanly above desk bottom edge!)
+    c.save();
+    c.beginPath();
+    c.rect(dx, dy, size, size * 0.86);
+    c.clip();
+    const bodyPivotX = bx + bs * 0.50;
+    const bodyPivotY = dy + size * 0.84;
+    const breathSy = lowerMode === 'idle' ? (1 + breath * 0.0055) : 1;
+    const breathSx = lowerMode === 'idle' ? (1 - breath * 0.0025) : 1;
+    c.translate(bodyPivotX, bodyPivotY);
+    c.scale(breathSx, breathSy);
+    c.translate(-bodyPivotX, -bodyPivotY);
+    c.drawImage(bank.shepherd_body, bx, by, bs, bs);
+    c.restore();
+
+    // Plane 1: Curved warm-beige desk + open laptop base (clips lower body at desk back rim!)
+    const drawEmptyDesk = (ctx, ex, ey, s) => ctx.drawImage(bank.shepherd_empty_desk, ex, ey, s, s);
+    if (hasLaptopFeedback) {
+      drawLaptopShakenFrame(c, bank, bank.shepherd_lid_front, bank.shepherd_behind_laptop, drawEmptyDesk, size, dx, dy, shakeX, shakeY, shakeRot);
+    } else {
+      drawEmptyDesk(c, dx, dy, size);
+    }
+
+    // Plane 2: Independent rotating Head + Big Radar Ears + Plush Bolster Twig Pillow around neck pivot!
+    const px = bx + (lb.neckPivotX || 0.4766) * bs;
+    const py = by + (lb.neckPivotY || 0.5625) * bs;
+    const poke = pose.screenPoke || 0;
+    const shiftX = (pose.headShiftX || 0) - poke * 6.5;
+    const shiftY = (pose.headShiftY || 0) + poke * 3.0 + (lowerMode === 'idle' ? -breath * 0.7 : 0);
+    const flusterShakeX = fluster > 0.05 ? Math.sin(time * 32) * 2.2 * fluster : 0;
+    const rot = pose.headRot || 0;
+
+    c.save();
+    c.translate(px + shiftX + flusterShakeX, py + shiftY);
+    c.rotate(rot);
+    c.translate(-px, -py);
+    const useDizzy = fluster > 0.35 && bank.shepherd_dizzy_head;
+    c.drawImage(useDizzy ? bank.shepherd_dizzy_head : bank.shepherd_head, bx, by, bs, bs);
+    drawShepherdEyesOverlay(c, manifest, pose, bx, by, bs, fluster);
+    c.restore();
+
+    // Plane 3: Smooth anti-aliased matte-silver laptop lid IN FRONT for true 3D touchscreen occlusion!
+    if (hasLaptopFeedback) {
+      const hx = dx + size * 0.43;
+      const hy = dy + size * 0.84;
+      c.save();
+      c.translate(hx + shakeX, hy + shakeY);
+      c.rotate(shakeRot);
+      c.translate(-hx, -hy);
+      c.drawImage(bank.shepherd_lid_front, dx, dy, size, size);
+      c.restore();
+    } else {
+      c.drawImage(bank.shepherd_lid_front, dx, dy, size, size);
+    }
+
+    c.restore();
+  }
+
   function drawRabbit(c, bank, manifest, pose) {
     if (manifest && manifest.pet === 'pomeranian') {
       drawPomeranianDesk(c, bank, manifest, pose);
+    } else if (manifest && manifest.pet === 'shepherd') {
+      drawShepherdDesk(c, bank, manifest, pose);
     } else {
       drawRabbitDesk(c, bank, manifest, pose);
     }
   }
 
-  globalThis.LayeredRig = { drawRabbit, drawPomeranian: drawPomeranianDesk, resetScratch };
+  globalThis.LayeredRig = { drawRabbit, drawPomeranian: drawPomeranianDesk, drawShepherd: drawShepherdDesk, resetScratch };
 })();

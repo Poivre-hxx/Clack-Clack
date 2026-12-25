@@ -196,7 +196,7 @@ namespace DiDi {
         private Forms.NotifyIcon tray;
         private Drawing.Icon trayIcon;
         private Forms.ContextMenuStrip menu;
-        private Forms.ToolStripMenuItem rabbitItem, pomItem;
+        private Forms.ToolStripMenuItem rabbitItem, pomItem, shepherdItem;
         private Forms.ToolStripMenuItem pauseItem;
         private Forms.ToolStripMenuItem lettersItem;
         private bool ready, recovering, closing, closed, dragging, sessionLocked, suspended;
@@ -486,8 +486,8 @@ namespace DiDi {
                 if (frameResult != null) frameResult.TrySetResult(message);
             } else if (message == "renderError") {
                 Recover("renderError");
-            } else if (message == "petError" && currentPet == "pomeranian") {
-                CrashLog.Write("Pomeranian load failed");
+            } else if (message == "petError" && currentPet != "rabbit") {
+                CrashLog.Write("Pet load failed: " + currentPet);
                 SyncPet("rabbit");
             } else if (message == "error") {
                 Fail("动画资源未能载入。", 6);
@@ -564,7 +564,9 @@ namespace DiDi {
             currentPet = id;
             rabbitItem.Checked = id == "rabbit";
             pomItem.Checked = id == "pomeranian";
-            if (tray != null) tray.Text = "Di~~ · " + (rabbitItem.Checked ? rabbitItem.Text : pomItem.Text);
+            shepherdItem.Checked = id == "shepherd";
+            string petLabel = id == "pomeranian" ? pomItem.Text : (id == "shepherd" ? shepherdItem.Text : rabbitItem.Text);
+            if (tray != null) tray.Text = "Di~~ · " + petLabel;
             Send("{\"op\":\"pet\",\"id\":\"" + currentPet + "\"}");
         }
         private void SyncLetters() {
@@ -580,10 +582,13 @@ namespace DiDi {
             var petMenu = new Forms.ToolStripMenuItem("切换桌宠");
             rabbitItem = new Forms.ToolStripMenuItem("好运兔") { Checked = true };
             pomItem = new Forms.ToolStripMenuItem("奶团博美");
+            shepherdItem = new Forms.ToolStripMenuItem("德牧");
             rabbitItem.Click += delegate { SyncPet("rabbit"); };
             pomItem.Click += delegate { SyncPet("pomeranian"); };
+            shepherdItem.Click += delegate { SyncPet("shepherd"); };
             petMenu.DropDownItems.Add(rabbitItem);
             petMenu.DropDownItems.Add(pomItem);
+            petMenu.DropDownItems.Add(shepherdItem);
             menu.Items.Add(petMenu);
 
             pauseItem = new Forms.ToolStripMenuItem("暂停同步") { CheckOnClick = true };

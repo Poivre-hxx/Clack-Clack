@@ -17,7 +17,8 @@ function bundleRig(petId) {
 
 const embeddedRigs = {
   rabbit: bundleRig('rabbit'),
-  pomeranian: bundleRig('pomeranian')
+  pomeranian: bundleRig('pomeranian'),
+  shepherd: bundleRig('shepherd')
 };
 const embeddedRigScript =
   'globalThis.EmbeddedRigs=' + JSON.stringify(embeddedRigs) + ';\n' +

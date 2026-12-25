@@ -97,13 +97,17 @@
         laptopShakeRot: 0, vLaptopShakeRot: 0,
         laptopPulse: 0,
         // Pomeranian desk-to-laptop hop (0 = resting on beige desk outside laptop, 1 = on laptop!)
-        // + tight realistic trackpad drift physics!
         onLaptop: 0,
         hopArc: 0,
         driftX: 0, vDriftX: 0,
         driftY: 0, vDriftY: 0,
         driftTilt: 0,
-        driftSquash: 0, vDriftSquash: 0
+        driftSquash: 0, vDriftSquash: 0,
+        // Shepherd whole-head + plush-twig-pillow touchscreen tracking & rare Idle Head Tilt ("歪头杀")
+        headRot: 0, vHeadRot: 0,
+        headShiftX: 0,
+        headShiftY: 0,
+        screenPoke: 0, vScreenPoke: 0
       };
       this.beatToggle = 0;
 
@@ -112,11 +116,17 @@
       this.nextBlink = 2.2;
       this.blinkIdx = 0;
 
-      // Mischievous "蔫儿坏" half-lidded smug expression timer
+      // Mischievous "蔫儿坏" half-lidded smug expression timer (Rabbit only)
       this.smug = 0;
       this.smugUntil = -1;
       this.nextSmug = 9.5;
       this.smugIdx = 0;
+
+      // Rare Idle Head Tilt ("经典歪头杀") timer (Shepherd only — upright by default!)
+      this.headTiltUntil = -1;
+      this.nextHeadTilt = 11.5;
+      this.headTiltDir = 1;
+      this.headTiltIdx = 0;
 
       // Rapid switching hysteresis & adorable "宕机手忙脚乱" flustered easter egg
       this.lowerMode = 'idle';
@@ -183,6 +193,11 @@
 
     triggerSmug(duration = 3.8) {
       this.smugUntil = Math.max(this.smugUntil, this.t + duration);
+    }
+
+    triggerHeadTilt(duration = 2.8, dir = 1) {
+      this.headTiltDir = dir < 0 ? -1 : 1;
+      this.headTiltUntil = Math.max(this.headTiltUntil, this.t + duration);
     }
 
     triggerFluster(duration = FLUSTER_DURATION) {
@@ -334,7 +349,7 @@
       this.posture.vLaptopShakeRot += (this.beatToggle ? -1 : 1) * 0.38;
       this.posture.laptopPulse = 1.0;
 
-      if (this.pet !== 'pomeranian' && this.t > this.smugUntil + 6.0 && this.t >= this.flusterUntil && this.rand() < 0.05) {
+      if (this.pet === 'rabbit' && this.t > this.smugUntil + 6.0 && this.t >= this.flusterUntil && this.rand() < 0.05) {
         this.smugUntil = this.t + 2.8 + this.rand() * 1.4;
       }
 
@@ -393,10 +408,17 @@
         if (wheel) this.mouse.wheelFlashUntil = this.t + 0.16;
 
         this.posture.trackpadSpeed = 1.45;
-        if ((leftPressed || rightPressed) && this.pet !== 'pomeranian') {
-          this.posture.vLaptopShakeY += 26;
-          this.posture.laptopPulse = Math.max(this.posture.laptopPulse, 0.45);
-          this.spawnTrackpadClickVfx(rightPressed);
+        if (leftPressed || rightPressed) {
+          if (this.pet === 'rabbit') {
+            this.posture.vLaptopShakeY += 26;
+            this.posture.laptopPulse = Math.max(this.posture.laptopPulse, 0.45);
+            this.spawnTrackpadClickVfx(rightPressed);
+          } else if (this.pet === 'shepherd') {
+            // Soft plush-pillow touchscreen "boop" + subtle laptop vibration (no trackpad ring)
+            this.posture.vScreenPoke += 14.0;
+            this.posture.vLaptopShakeY += 18;
+            this.posture.laptopPulse = Math.max(this.posture.laptopPulse, 0.35);
+          }
         }
       }
     }
@@ -461,9 +483,9 @@
       this.mouseReach = smooth(this.mouseReach, mouseActive ? 1 : 0, mouseActive ? 16 : 12, dt);
       this.fluster = smooth(this.fluster, flusterActive ? 1 : 0, flusterActive ? 16 : 10, dt);
 
-      // 2. Drive Seedance 2.5 Sprite Sheet Playback (Rabbit or Pomeranian rolling clip!)
+      // 2. Drive Seedance 2.5 Sprite Sheet Playback (Rabbit, Pomeranian rolling, or Shepherd pillow-typing!)
       const clips = this.manifest.deskClips || {};
-      const typeMeta = clips.desk_typing || clips.pom_roll_only || clips.pom_typing || { frames: 48, fps: 12 };
+      const typeMeta = clips.desk_typing || clips.pom_typing || clips.shepherd_typing || { frames: 48, fps: 12 };
       const padMeta = clips.desk_trackpad || { frames: 40, fps: 10 };
 
       p.typingBoost = smooth(p.typingBoost, 0, 5.5, dt);
@@ -541,8 +563,55 @@
       }
       this.blink = smooth(this.blink, targetBlink, 32, dt);
 
-      // 5. Periodic mischievous "蔫儿坏" half-lidded smug expression (Rabbit ONLY — Pomeranian stays pure!)
-      if (this.pet !== 'pomeranian') {
+      // 2c. Shepherd whole-head + plush-twig-pillow touchscreen tracking & rare Idle Head Tilt ("经典歪头杀")!
+      if (this.pet === 'shepherd') {
+        if (this.lowerMode !== 'idle') {
+          // Cancel rare idle head tilt immediately when user starts interacting
+          this.headTiltUntil = -1;
+        } else if (this.t >= this.nextHeadTilt) {
+          const durations = [2.6, 3.1, 2.4, 2.9];
+          const gaps = [13.0, 17.5, 14.5, 19.0];
+          const dur = durations[this.headTiltIdx % durations.length];
+          const gap = gaps[this.headTiltIdx % gaps.length];
+          this.headTiltDir = (this.headTiltIdx % 2 === 0) ? 1 : -1;
+          this.headTiltIdx++;
+          this.headTiltUntil = this.t + dur;
+          this.nextHeadTilt = this.t + dur + gap;
+        }
+
+        let targetRot = 0, targetSX = 0, targetSY = 0;
+        if (flusterActive) {
+          targetRot = Math.sin(this.t * 18) * 0.10;
+          targetSY = 2.0;
+        } else if (this.mouseReach > 0.02 && m.hasSample) {
+          // Subtle, gentle head follow (±4.5 deg tilt, ±3.5px shift) while pupils inside the
+          // golden-amber irises do the main smooth cursor tracking!
+          const nx = clamp(m.cursorNormX, -1, 1);
+          const ny = clamp(m.cursorNormY, -1, 1);
+          const w = this.mouseReach;
+          targetRot = clamp(-ny * 0.075 - nx * 0.02, -0.09, 0.08) * w;
+          targetSX = (-2.0 + nx * 3.5) * w;
+          targetSY = (0.5 + ny * 3.0) * w;
+        } else if (this.lowerMode === 'idle' && this.t < this.headTiltUntil) {
+          // Rare adorable upright -> tilted "歪头杀" (~14deg)
+          targetRot = this.headTiltDir * 0.245;
+          targetSX = this.headTiltDir * 2.5;
+        }
+
+        stepSpring1D(p, 'headRot', 'vHeadRot', targetRot, 240, 22, dt);
+        p.headRot = clamp(p.headRot, -0.34, 0.34);
+        p.headShiftX = smooth(p.headShiftX, targetSX, 14, dt);
+        p.headShiftY = smooth(p.headShiftY, targetSY, 14, dt);
+        stepSpring1D(p, 'screenPoke', 'vScreenPoke', 0, 420, 24, dt);
+        p.screenPoke = clamp(p.screenPoke, -0.25, 0.9);
+      } else {
+        p.headRot = 0; p.vHeadRot = 0;
+        p.headShiftX = 0; p.headShiftY = 0;
+        p.screenPoke = 0; p.vScreenPoke = 0;
+      }
+
+      // 5. Periodic mischievous "蔫儿坏" half-lidded smug expression (Rabbit ONLY)
+      if (this.pet === 'rabbit') {
         if (this.t >= this.nextSmug) {
           const durations = [3.6, 4.4, 3.2, 4.6];
           const gaps = [13.5, 18.0, 11.5, 16.0];
@@ -573,6 +642,7 @@
         this.fluster > 0.01 ||
         Math.abs(p.laptopShakeX) > 0.04 || Math.abs(p.laptopShakeY) > 0.04 || p.laptopPulse > 0.02 ||
         p.onLaptop > 0.01 || Math.abs(p.driftX) > 0.08 || Math.abs(p.driftY) > 0.08 || Math.abs(p.driftSquash) > 0.01 ||
+        Math.abs(p.headRot) > 0.005 || Math.abs(p.headShiftX) > 0.1 || Math.abs(p.headShiftY) > 0.1 || Math.abs(p.screenPoke) > 0.02 ||
         this.heldKeys.size > 0 || this.keyFlashes.size > 0 ||
         this.bubbles.length > 0 || this.rings.length > 0 || this.sparkles.length > 0 ||
         (this.smug > 0.01 && this.smug < 0.99) ||
@@ -610,6 +680,10 @@
         driftY: p.driftY,
         driftTilt: p.driftTilt,
         driftSquash: p.driftSquash,
+        headRot: p.headRot,
+        headShiftX: p.headShiftX,
+        headShiftY: p.headShiftY,
+        screenPoke: p.screenPoke,
         petFacing: this.petFacing,
         elbowAngle: this.lowerMode === 'typing' ? -0.8 : 0, // Kept for desktop smoke-test compatibility
         time: this.t

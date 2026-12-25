@@ -6,10 +6,11 @@
   const native = document.documentElement.classList.contains('desktop') ? (mac || window.chrome.webview) : null;
   const canvas = $('stage');
   let c = canvas.getContext('2d');
-  const PET_NAMES = { rabbit: '好运兔', pomeranian: '奶团博美' };
+  const PET_NAMES = { rabbit: '好运兔', pomeranian: '奶团博美', shepherd: '德牧' };
   const MODE_NAMES = {
     rabbit: { typing: '拍键盘打字', mouse: '划触控板', live: '跟随键鼠' },
-    pomeranian: { typing: '键盘打滚', mouse: '原地歪头看', live: '跟随键鼠' }
+    pomeranian: { typing: '键盘打滚', mouse: '原地歪头看', live: '跟随键鼠' },
+    shepherd: { typing: '抱枕拍键盘', mouse: '抱枕戳触屏', live: '跟随键鼠' }
   };
 
   const rigs = {};
@@ -22,7 +23,7 @@
   let contextLost = false, drawErrors = 0;
 
   async function selectPet(petId) {
-    if (petId !== 'rabbit' && petId !== 'pomeranian') return;
+    if (petId !== 'rabbit' && petId !== 'pomeranian' && petId !== 'shepherd') return;
     const seq = ++petSwitchSeq;
     if (petId === currentPet) return;
     let rig;
@@ -57,11 +58,10 @@
 
   function updateStatus() {
     const live = engine.mode === 'live';
-    const isPom = currentPet === 'pomeranian';
     const state = engine.paused ? '暂停' : (live ? (
-      engine.lowerMode === 'flustered' ? (isPom ? '转晕啦' : '宕机手忙脚乱') :
-      engine.lowerMode === 'mouse' ? (isPom ? '原地歪头看' : '划触控板') :
-      engine.lowerMode === 'typing' ? (isPom ? '键盘打滚' : '拍键盘打字') : '呆萌待机'
+      engine.lowerMode === 'flustered' ? (currentPet === 'pomeranian' ? '转晕啦' : (currentPet === 'shepherd' ? '飞机耳过载' : '宕机手忙脚乱')) :
+      engine.lowerMode === 'mouse' ? MODE_NAMES[currentPet].mouse :
+      engine.lowerMode === 'typing' ? MODE_NAMES[currentPet].typing : '呆萌待机'
     ) : MODE_NAMES[currentPet][engine.mode]);
     const label = PET_NAMES[currentPet] + ' · ' + state;
     if (lastStatus !== label) {
@@ -86,8 +86,8 @@
     }
     for (const button of $('actions').children) {
       button.setAttribute('aria-pressed', button.dataset.mode === engine.mode);
-      if (button.dataset.mode === 'typing') button.textContent = currentPet === 'pomeranian' ? '键盘打滚' : '敲键盘打字';
-      if (button.dataset.mode === 'mouse') button.textContent = currentPet === 'pomeranian' ? '原地歪头看' : '划触控板';
+      if (button.dataset.mode === 'typing') button.textContent = MODE_NAMES[currentPet].typing;
+      if (button.dataset.mode === 'mouse') button.textContent = MODE_NAMES[currentPet].mouse;
     }
     $('speed').textContent = engine.speed + '×';
     const letterBtn = $('toggle-letters');
